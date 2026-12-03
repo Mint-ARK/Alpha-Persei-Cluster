@@ -10,54 +10,56 @@
 
 December 3, 2026 · [Chinese release notes](./README_CHANGELOG.md#v507-rc1)
 
-### 1. PC official-server save migration
+### 1. PC Official-Server Save Migration
 
-- The Windows desktop console adds an official-server migration panel. Run `python main.py capture --help` for command-line options. Capture supports automatic TCP and manual forwarding. Automatic TCP uses Windows Pktmon and requires administrator privileges. Windows 10 22H2 or later is recommended. Direct capture with Clash turned off was tested on Windows 11. [Microsoft Pktmon documentation](https://learn.microsoft.com/en-us/windows/win32/pktmon/pktmon)
-- Live capture accepts a custom local UID and uses the official account UID by default. Existing saves are protected. Use a different local UID when importing the same account again.
-- Select login only for an account snapshot or login plus dorm to include rooms, furniture, residents, and custom layouts. Enter your own dorm during the same connection to collect its data.
-- The desktop console can import saved `.bin` and `.backhome.bin` captures with a local UID. The command line supports `capture --import-file`, with examples in the main and capture help.
-- Capture starts at login request `10200` and saves the snapshot on `10201`. Dorm mode then waits for `58003`. The saved login snapshot remains usable if dorm capture is interrupted.
-- Migration covers skill levels and attribute upgrades, Warp, relationship progress, profile data, claimed chapter chests, task progress, and available progress for Skuld's Journey and Memory, the tower, Auto Chess, Dimensional Variable, Admin Cat Exploration, Tactical Training, Special Challenges, permanent music content, and minigames.
-- New-player and returnee tasks follow the source account's state and activity window. Daily and weekly progress follow the game day and week. Announcements, shops, banners, friends, and regular mail follow V5 rules. MomoTalk uses the local conversation catalog.
+- **New "Official Save Migration" Console & CLI**: Added a dedicated migration panel in the Windows desktop launcher, paired with `python main.py capture --help` for full CLI options. Supports both **Automatic TCP (recommended)** and **Manual Relay** capture modes:
+  - **Automatic TCP** uses Windows built-in **Pktmon** (no Wireshark or Npcap installation required; Administrator privileges needed) and automatically falls back to native Windows IP capture when Pktmon live streaming is unavailable. Windows 10 22H2 or later is recommended; direct capture with Clash disabled has been verified on Windows 11 ([Microsoft Pktmon Documentation](https://learn.microsoft.com/en-us/windows/win32/pktmon/pktmon)).
+- **Custom Local UID & Overwrite Protection**: Live capture accepts a custom destination UID or falls back to the source official account UID when left blank. Existing local saves sharing the same UID are protected against overwriting—specify a different local UID if you need to re-import the same account.
+- **Two Capture Scopes (`10200` → `10201` / `58003`)**: Capture starts automatically upon detecting login request `10200` and saves the account snapshot at `10201`:
+  - **Login Only**: Generates an account snapshot as soon as you enter the lobby. *Note: this mode does not include dorm rooms or furniture layouts; entering the dorm with a login-only save may trigger client rendering errors or a black screen due to missing dorm data.*
+  - **Login + Dorm**: Keeps the session active after `10201` and merges dorm rooms, furniture, residents, and custom layouts once you enter your own dorm (`58003`). If dorm capture is interrupted early, the saved login snapshot remains usable for conversion.
+- **Import Existing Captures**: The desktop console and CLI (`capture --import-file`) now support converting previously saved `.bin` and `.backhome.bin` captures with a chosen local UID.
+- **Migration Coverage**:
+  - Core progression: Modifier skills and attribute upgrades, Warp, relationship networks, profile data, claimed chapter chests, and task progress/claim states.
+  - Modes & events: Skuld's Past Journey and Mindscape, Tower, Auto Chess, Dimensional Variable, Admin Cat Exploration, Tactical Training, Special Challenges, permanent music content, and readable minigame progress. New-player tasks and returnee events follow the source account's status and active window; dailies and weeklies carry over based on the current game day/week.
+  - Local rules: Shops, banners, friends, and regular mail follow local V5 rules; MomoTalk uses the local conversation catalog. (An in-game announcement login hook is reserved in the core, while the panel editor is not yet exposed.)
 
-### 2. Core performance and login flow
+### 2. Core Performance & Login Flow
 
-- The Codec now caches protocol field information and speeds up common integer encoding. In isolated Build 229 and 321 samples, all 358 login frames matched byte for byte. Encoding fell from **110.7 ms to 46.1 ms** and from **139.3 ms to 59.8 ms**.
-- Login initializes activities in dependency order and builds core snapshots from the current save. The sample full banner snapshot `16015` went from nine sends to one. The login completion frame `10201` is sent once after initialization.
-- Material stage snapshot `25009` follows the native three-part layout. New and existing saves receive stages based on level and prerequisites and keep completed stages.
-- The server prewarms shop configuration `20007` in the background. Systems with up to two cores warm the default save, and larger systems can use up to four low-priority workers. Isolated samples measured **35–39 ms** for generation and **11–13 ms** for validating and retrieving a cached frame. Login generates the frame on demand when the cache is unavailable or its inputs change.
+- **Codec Encoder Optimization**: Cached protocol field metadata, switched packet assembly to mutable `bytearray` buffers, eliminated recursive field lookups, and introduced a single-byte varint (`0–127`) lookup table for small integers. In isolated Build 229 and 321 benchmarks, all **358** login frames matched byte-for-byte, while pure encoding time dropped from **110.7 ms to 46.1 ms** and from **139.3 ms to 59.8 ms**, respectively.
+- **Restructured Official Login Pipeline**:
+  - Ordered activity and gameplay initialization by dependency and generated core snapshots directly from active save data instead of relying on legacy template overrides. Full banner snapshot `16015` in the test trace dropped from **9 sends to 1**.
+  - Enforced a single authoritative `10201` login-completion frame after initialization completes.
+  - Aligned material stage snapshot `25009` with its native three-group layout, preserving existing clears and ensuring eligible new and existing saves receive unlocked material stages properly (fixing blank material stage lists on eligible new saves).
+- **Startup Prewarming for Shop Configuration (`sc_20007`)**: Automatically prepares `sc_20007` shop payloads in the background on server startup using low-priority worker processes scaled dynamically to available CPU cores (default save only on 1–2 cores; up to **4** workers on multi-core hosts). Isolated tests measured **35–39 ms** for live generation vs. **11–13 ms** for fingerprint validation and cache retrieval. Login falls back to live assembly when prewarming has not finished or when save/version/shop inputs change.
 
-### 3. Desktop and Web consoles
+### 3. Unified Desktop Launcher & Web Console
 
-- The Windows launcher embeds the new console through WebView2. Desktop and browser consoles share the same React source.
-- The console adds global skins, light and dark themes, an option to follow the system theme, and local background image import.
-- The overview shows actual listening ports, uptime, online users, build version, and module status across 105 modules. Start, stop, and close flows now show the process holding an occupied port and verify its identity before reclaiming the port.
-- Saves can be renamed and recycled offline. Renaming preserves the UID and slot, recycling backs up the save first, and Windows uses the system Recycle Bin. Backups made in the same second get separate files.
-- GM mail and dispatch history are stored per save. Display icons and time-limited lobby outfits remain visible, and their use as GM mail attachments is restricted.
+- **Shared React Console via WebView2**: The Windows desktop launcher embeds the modern console UI through WebView2, sharing the **same React codebase** as the browser Web UI while adding native host supervision, port diagnostics, HOSTS management, CA root certificate tooling, and official-server capture control.
+- **Global Appearance Settings**: Added customizable themes (Light, Dark, and Follow System) and local image import for custom console backgrounds.
+- **Improved Overview & Lifecycle Management**: Displays actual listening ports, uptime, online user count, build version, and live load/listen status across **105** server modules. Start, stop, and exit flows now identify occupying processes on port conflicts and verify process identity before reclaiming ports.
+- **Offline Save Management**: Supports offline save renaming (preserving original UID and slot) and safe deletion—automatically backing up the save before moving it to the **Windows Recycle Bin** (or `Trash` on non-Windows systems). Sub-second backup timestamps ensure consecutive manual backups within the same second no longer collide.
+- **Per-Save Isolated GM Mail**: GM mail dispatches and history are stored per save file rather than shared across saves with the same UID. Display icons and time-limited lobby outfits remain browsable while being restricted from GM mail attachment dispatch.
 
-### 4. AI Modifier chat
+### 4. AI Modifier Chat
 
-- A larger chat pane supports native game stickers and synchronizes history between the Web console and in-game messages. Vision-capable models receive sticker images. Text descriptions are available for text-only models and as a fallback when a vision request fails. The console shows the vision and reasoning settings used for each reply.
-- Configure an editable model pool, add model IDs by hand, or import the models reported by an API. Select a model from the active API profile while chatting.
-- Standalone model trials have their own history. A per-message reasoning toggle is available, and desktop and Web use the same API profile timeout. Temperature `0` is preserved.
-- Chat history follows a token budget with usage reporting and optional manual compression. Original messages remain available. The window can be configured up to two million tokens, depending on model capability.
-- Modifiers can start conversations after events such as the first login of the day, switching outfits, drawing an S-rank Modifier, or raising affinity. Quiet hours and cooldowns apply. Players can ask about character assets, progression, and mail attachments, and the history records delivery results and attachment counts.
-- The character prompt distinguishes the player's nickname from the Modifier's identity.
+- **Expanded Chat UI & Multimodal Stickers**: Enlarged the conversation pane and added support for native game stickers synced between Web chat and in-game private messages. Vision-capable models receive sticker images directly, while text-only models (and vision request fallbacks) receive curated text descriptions. Each reply displays the active vision and reasoning settings used.
+- **Editable Model Pool & Unified Profile Parameters**: Replaced fixed model lists with an editable model pool supporting manual entries, one-click model discovery from compatible APIs, and live model switching on each Modifier's chat page. Added an isolated test-chat runner and per-message reasoning toggle, unified API profile request timeouts across desktop and Web, and fixed temperature `0` being overwritten by defaults.
+- **Token-Budget Context & Compression**: Replaced fixed turn-count trimming with **token-budget context management**, displaying real-time token usage and supporting manual compression of earlier turns while preserving raw history. The context window limit can be configured up to **2,000,000 tokens** (recommended to match your model's actual capacity).
+- **Proactive Messages & In-Game Mail Tooling (Experimental)**: Modifiers can start private chats after events such as daily first login, lobby outfit changes, pulling an S-rank Modifier, or affinity level-ups (respecting quiet hours and cooldowns). During chat, Modifiers can query character assets, progression rules, and mailable items, and send text-only or attachment-bearing in-game mail with delivery results recorded in history. Updated system prompts to clearly distinguish player nicknames from Modifier personas. *(Note: Proactive chat and persona behavior remain in early iteration—feedback on edge cases or OOC behavior is welcome.)*
 
-### 5. Asset distribution and downloads
+### 5. Asset Distribution & Downloads
 
-- The resource console has dedicated distribution, download, and manifest tabs.
-- PC, Android, and iOS include **Build 334 official manifests and Chinese and Japanese voice indexes**. The candidate defaults to Build 334 on PC and 321 on Android and iOS. Build 334 can be selected on all three.
-- Windows installation detection matches the installed manifest digest and falls back to the configured manifest when needed. Channel records and stale indexes were cleaned up.
-- The download center fills in missing voice manifests and indexes for the selected languages. CDN caching uses shared locks, grouped by asset directory on Windows and by shard on Linux.
+- **Reorganized Resource Console**: Split into three dedicated tabs—**Distribution**, **Downloads**, and **Manifests & Updates**.
+- **Build 334 Official Manifests & Voice Indexes**: Added official **Build 334** main manifests and CN/JP voice indexes across PC, Android, and iOS. Default candidates use Build `334` on PC and `321` on Android/iOS, with registered Build `334` selectable on all three platforms; manifest fetches also retrieve matching voice manifests.
+- **Local Installation Detection & Lock Optimization**: Windows installation detection now matches by installed manifest digest with fallback to configured manifests, accompanied by cleanup of stale channel indexes. The download center fills in missing language voice tables and supports verified resume. CDN caching now uses shared locking—a single byte-range lock file (`.cdn-asset-locks.v1.lock`) per asset directory on Windows and sharded locks on Linux—preventing per-asset `.lock` file accumulation.
 
-### 6. Gameplay fixes and package checks
+### 6. Gameplay Fixes & Release Verification
 
-- Returnee sign-ins, tasks, pop-ups, and resource recovery settlement follow the activity period.
-- Battlefield Sweep now has its initial stage groups. Joint Assault stage groups and refresh counts are saved. The legacy wedding outfit event entry was disabled when the corresponding client assets are unavailable.
-- Fixed cycle-card reads in Iterative Verification and archive anecdote reward synchronization. Dorm achievements count unlocked private rooms and successfully gifted furniture.
-- Fixed a blocked initialization request when entering your own dorm in single-player mode.
-- The Windows portable, installer, source, and Linux core packages passed SHA-256 checks. The Linux core package started in Ubuntu 26.04 WSL and passed Web console, SDK save list, and game TCP checks.
+- **Returnee System Integration**: Integrated returnee sign-ins, tasks, pop-ups, and resource-recovery settlement with full activity-window tracking.
+- **Stage & Crash Fixes**: Added missing initial stage groups for Battlefield Sweep, persisted Joint Assault stage groups and refresh counts, and guarded legacy wedding event entries when corresponding client assets are unavailable to prevent crashes.
+- **Progression & Dorm Fixes**: Fixed Iterative Verification cycle-card reads, archive anecdote first-read reward sync, and single-player dorm initialization request blocking. Dorm achievements now count actual unlocked private rooms and completed furniture gifts.
+- **Package Verification**: Verified SHA‑256 checksums across the Windows Portable, Installer, Source, and Linux Core packages; verified Linux Core startup on Ubuntu 26.04 WSL across the Web console, SDK zone list, and game TCP checks.
 
 ---
 
