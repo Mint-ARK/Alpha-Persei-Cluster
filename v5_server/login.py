@@ -7,18 +7,45 @@ login.py — V5 登录洪流模块（DB 驱动，2026-08-16 大项目阶段2）
 - **header = 原素材 11B 帧头整体入库**（size/三字节标志域/cmd/idx/srv 原样零解释）：
   实测教训——标志域第 3 字节(byte2)=压缩标志，只存 byte4 会毁掉全部压缩帧
   （12097/20007/20009/28001/46011/52001/11001），客户端无重同步，一帧坏全流废。
-- 发送时 dynamic=1 的帧用 generator.gen_payload 实时生成（payload>1024 压缩，
-  size 重算），失败回库内 blob 兜底；其余帧 header+payload 直拼（逐字节=素材）。
+- 构建登录计划时生成业务载荷和派生帧，之后按计划写入 TCP。
+- 登录动态帧由 transport 组帧。可回退的旧模板保留原始帧头和录制载荷。
 """
 import json
+from itertools import chain
+import random
 import struct
 import time
+from typing import NamedTuple
 import zlib
+
+from login_frame_order import LoginSnapshot, insert_login_rows, replace_login_group
+from transport import LOGIN_PLAINTEXT_COMMANDS, ZLIB_MAGIC, maybe_inflate, pack_down
+
+
+DORM_LOGIN_SNAPSHOTS = (58063, 58173, 58203)
+EMPTY_INITIALIZER_FIELDS = {12099: "hide_list", 80115: "value_list", 81001: "info_list"}
+ALWAYS_GENERATED = frozenset((
+    23015, 12009, 12111, 15009, 16015, 47001, 47003, 24029, 24061, 30001, 11001, 18001, 20007, 20009,
+    52001, 52021, 53001, 19029, 34031, 34023, 34025, 34101, 68181, 12119, 89011,
+    68171, 24051, 24043, 85035, 49001, 49023, 51001, 83016, 83017, 83020, 83021,
+    83026, 79601, 28801, 28837, 86035, 86037, 21001, 32011, 55001, 88309, 40023, 14201, 85101,
+)) | frozenset(DORM_LOGIN_SNAPSHOTS)
+BOSS_LOGIN_FOLLOWUPS = (45001, 45101)
+CAPTURE_STAGE_ARCHIVES_KEY = 'save.capture_stage_archives_sha256'
+
+
+class LoginPlan(NamedTuple):
+    frames: tuple[tuple[int, bytes], ...]
+    dynamic_count: int
+    generation_timings: dict[int, tuple[int, int]]
 
 
 def load_login_push(db):
-    """读 login_push 表：[(seq, cmd, header, payload, dynamic, payload_json), ...] 按 seq 序（登录流截止于 10201，seq<=192）。"""
-    rows = db.query("SELECT seq, cmd, header, payload, dynamic, payload_json FROM login_push WHERE seq <= 192 ORDER BY seq")
+    """按 seq 读取到首个 sc_10201，包含完成帧。"""
+    rows = db.query("""SELECT seq, cmd, header, payload, dynamic, payload_json
+                       FROM login_push
+                       WHERE seq <= (SELECT MIN(seq) FROM login_push WHERE cmd = 10201)
+                       ORDER BY seq""")
     out = []
     for r in rows:
         h, p, pj = r["header"], r["payload"], r.get("payload_json")
@@ -30,10 +57,37 @@ def load_login_push(db):
     return out
 
 
+def place_login_snapshot(frames, cmd, *, before=None, encoded=None):
+    """复用首个模板位置；缺行时按业务锚点补入。"""
+    index = next((i for i, row in enumerate(frames) if row[1] == cmd), None)
+    if index is None:
+        row = ((0, cmd, pack_down(cmd), b"", 1, None) if encoded is None
+               else LoginSnapshot.generated(cmd, encoded))
+        before_index = next((i for i, frame in enumerate(frames) if frame[1] == before), None)
+        if before_index is None:
+            insert_login_rows(frames, cmd, [row])
+        else:
+            frames.insert(before_index, row)
+    else:
+        if encoded is not None:
+            seq, _, header, _, _, _ = frames[index]
+            frames[index] = LoginSnapshot(seq, cmd, header, encoded)
+        frames[index + 1:] = [row for row in frames[index + 1:] if row[1] != cmd]
+
+
 def rebuild(header, payload):
     """原帧头 + payload 重组，size 重算（动态帧换 payload 用）。"""
     body = header[2:] + payload          # 保留 flag域/cmd/idx/srv（9B）
     return struct.pack(">H", len(body)) + body
+
+
+def pack_login_payload(cmd, payload, header):
+    """Preserve the template indices and compression policy for live data."""
+    index, server_idx = struct.unpack_from(">HH", header, 7)
+    precompressed = payload.startswith(ZLIB_MAGIC)
+    return pack_down(cmd, bytes(payload), index, server_idx,
+                     compress=not precompressed and cmd not in LOGIN_PLAINTEXT_COMMANDS,
+                     force=header[2] == 1 and not precompressed)
 
 
 def single_plot_progress_frame(frames):
@@ -54,19 +108,134 @@ def single_plot_progress_frame(frames):
     return result
 
 
-def osiris_point_frame(frames, generator):
-    """Replace only this activity's captured 60201; preserve other owners."""
-    from codec import decode
-    from osiris_service import ACTIVITY
-    result=[]
-    for row in frames:
-        if row[1]==60201:
-            data=json.loads(row[5]) if row[5] else decode(zlib.decompress(row[3]) if row[2][2] else row[3],'sc_60201')
-            if data.get('activity_id')==ACTIVITY:continue
-        result.append(row)
-    marker=next((i for i,r in enumerate(result) if r[1]==10201),len(result))
-    result.insert(marker,(0,60201,generator.build_frame(60201,b'')[:11],b'',1,json.dumps(dict(activity_id=ACTIVITY))))
+def place_resource_progress_frames(frames, db, uid):
+    """Send the three resource batches in their recorded login slots."""
+    from codec import encode
+    from stage_service import StageService
+
+    batches = {201: [], 203: [], 202: []}
+    for progress in StageService.get_instance().get_resource_downframe_list(uid, db=db):
+        batches[progress["id"] // 10000].append(progress)
+
+    payloads = []
+    for batch in batches.values():
+        payload = encode("sc_25009", {"daily_battle_list": batch})
+        if batch and not payload:
+            raise RuntimeError("sc_25009 资源关卡进度编码失败")
+        payloads.append(payload)
+
+    slots = [index for index, row in enumerate(frames) if row[1] == 25009]
+    for index, payload in zip(slots, payloads):
+        seq, cmd, header, _, _, _ = frames[index]
+        frames[index] = LoginSnapshot(seq, cmd, header, payload)
+    for index in reversed(slots[len(payloads):]):
+        del frames[index]
+
+    missing = payloads[len(slots):]
+    if missing:
+        rows = [LoginSnapshot.generated(25009, payload) for payload in missing]
+        if slots:
+            after = slots[-1] + 1
+            frames[after:after] = rows
+        else:
+            insert_login_rows(frames, 25009, rows)
+
+
+def place_enchantment_snapshot(frames, db, uid):
+    from codec import encode
+    from enchantment_challenge import snapshot
+
+    payload = encode("sc_42001", snapshot(db, uid))
+    if not payload:
+        raise RuntimeError("联合特勤登录状态编码失败")
+    if not any(row[1] == 42001 for row in frames):
+        first_batch = next((i for i, row in enumerate(frames) if row[1] == 25009), None)
+        if first_batch is not None:
+            frames.insert(first_batch + 1, LoginSnapshot.generated(42001, payload))
+            return
+    place_login_snapshot(frames, 42001, encoded=payload)
+
+
+def place_resident_point_frames(frames, db, uid, allowed):
+    """Keep one live 60201 per resident activity, after its stage state."""
+    from ash_service import ACTIVITY as ash_activity
+    from codec import decode, encode
+    from minigame_point_service import resident_login_snapshots
+    from osiris_service import ACTIVITY as osiris_activity
+
+    owned = {ash_activity, osiris_activity}
+    pending = {}
+    for prerequisite, body in resident_login_snapshots(db, uid, allowed):
+        payload = encode("sc_60201", body)
+        if not payload:
+            raise RuntimeError(f"活动 {body['activity_id']} 积分帧生成失败")
+        pending[body["activity_id"]] = prerequisite, payload
+    positions = {row[1]: index for index, row in enumerate(frames)}
+    result = []
+    for index, row in enumerate(frames):
+        if row[1] != 60201:
+            result.append(row)
+            continue
+        activity = captured_frame_data(row, decode).get("activity_id", 0)
+        if activity in pending and index > positions.get(pending[activity][0], -1):
+            _, payload = pending.pop(activity)
+            result.append(LoginSnapshot(row[0], 60201, row[2], payload))
+        elif activity and activity not in owned:
+            result.append(row)
+    for prerequisite, payload in pending.values():
+        insert_login_rows(result, 60201, [LoginSnapshot.generated(60201, payload)], after=prerequisite)
     return result
+
+
+def captured_frame_data(row, decode):
+    _, cmd, header, payload, _, payload_json = row
+    if payload_json:
+        return json.loads(payload_json) if isinstance(payload_json, str) else payload_json
+    if header[2] == 1:
+        payload = zlib.decompress(payload)
+    return decode(payload, f'sc_{cmd}')
+
+
+def recorded_account_snapshots(frames, db, uid):
+    from codec import decode
+    from generator import LEGACY_UID
+    from login_account_snapshots import RECORDED_COMMANDS
+
+    if uid != LEGACY_UID or db.get_system_config('save.profile'):
+        return {}
+    snapshots = {}
+    for row in frames:
+        cmd = row[1]
+        if cmd not in RECORDED_COMMANDS or cmd in snapshots:
+            continue
+        try:
+            body = captured_frame_data(row, decode)
+        except (ValueError, TypeError, zlib.error):
+            continue
+        if isinstance(body, dict) and body:
+            snapshots[cmd] = body
+    return snapshots
+
+
+def place_summer_hint_snapshot(frames, db, uid, encode):
+    from codec import decode
+    from generator import LEGACY_UID
+    from summer_board_service import hint_payload
+
+    templates = [row for row in frames if row[1] == 85105]
+    recorded = []
+    if uid == LEGACY_UID and not db.get_system_config('save.profile'):
+        for row in templates:
+            try:
+                recorded.append(captured_frame_data(row, decode))
+            except (ValueError, TypeError, zlib.error):
+                continue
+    payload = hint_payload(db, uid, recorded)
+    if templates or payload['opt_list']:
+        raw = encode('sc_85105', payload)
+        if not isinstance(raw, bytes):
+            raise RuntimeError('夏日棋盘提示帧编码失败')
+        place_login_snapshot(frames, 85105, encoded=raw)
 
 
 def reconcile_oath_rights_before_login(db, uid, log):
@@ -83,45 +252,16 @@ def reconcile_oath_rights_before_login(db, uid, log):
         return False
 
 
-def prepare_skin_draw_login(db, uid, version, generator):
-    from codec import encode
-    from skin_draw_service import login_packets
-    result = []
-    for cmd, data in login_packets(db, uid, version):
-        payload = encode(f'sc_{cmd}', data)
-        if not payload:
-            raise RuntimeError(f'sc_{cmd} 抽取活动进度编码为空')
-        result.append((0, cmd, generator.build_frame(cmd, b'')[:11], payload, 0, None))
-    has_draws = bool(db.query('SELECT 1 FROM user_skin_draw_pool WHERE uid=? AND drawn_num>0 LIMIT 1', (uid,)))
-    return result, has_draws
-
-
-def send_login_flood(sock, db, uid, generator, frame_delay=0.0, log=None):
-    """发送登录洪流：
-    - dynamic=1 帧优先调用 generator 业务生成器动态生成；
-    - dynamic=0 帧从 payload_json 读取字典并通过 codec.encode 现场编码；
-    - 若动态编码失败则回退至库内 blob 兜底；
-    - 自动适配 zlib 压缩（>10KB 或原压缩标记）与 cmd>65535 高位协议标志。"""
-    started_ns = time.perf_counter_ns()
-    log = log or (lambda *a, **k: None)
-    frames = load_login_push(db)
-    original_plot_count = sum(row[1] == 24009 for row in frames)
-    frames = single_plot_progress_frame(frames)
-    if original_plot_count > 1:
-        log(f'[login] sc_24009 合并 {original_plot_count} 帧为一次全量进度', 'INFO')
-    from new_player_service import enabled as _fresh_enabled
-    from multiplayer_policy import blocks_command
-    fresh_save=_fresh_enabled(db,uid)
-    from new_player_login_policy import LoginPolicy
-    login_policy = LoginPolicy(db, uid)
-    login_policy.report(log)
-    if not frames:
-        log("[login] login_push 表为空，无洪流", "WARN")
-        return 0, 0
-    frames = osiris_point_frame(frames, generator)
+def settle_login_state(db, uid, login_policy, log, *, now_ts=None):
+    """Refresh the account state read by the login snapshots."""
     try:
         from birthday_service import ensure_official_mail
-        if ensure_official_mail(db,uid):
+        if now_ts is None:
+            delivered = ensure_official_mail(db, uid)
+        else:
+            from datetime import date
+            delivered = ensure_official_mail(db, uid, today=date.fromtimestamp(now_ts))
+        if delivered:
             log('[birthday] 官方生日邮件已投递', 'INFO')
     except Exception as exc:
         log(f'[birthday] 官方生日邮件未完成，下次登录再检查: {exc}', 'WARN')
@@ -133,48 +273,261 @@ def send_login_flood(sock, db, uid, generator, frame_delay=0.0, log=None):
     except Exception as exc:
         log(f'[support] 装饰补给暂未完成，下次登录重试: {exc}', 'WARN')
     from paid_entitlement_service import settle as settle_paid_rights
-    settle_paid_rights(db, uid, notify=False)
-    # Recover knowledge before currency/task snapshots, without online deltas.
+    if now_ts is None:
+        settle_paid_rights(db, uid, notify=False)
+    else:
+        settle_paid_rights(db, uid, now_ts=now_ts, notify=False)
     if login_policy.allows(28801):
         from quanzhou_collection import restore_for_login as restore_quanzhou
         restore_quanzhou(db, uid)
+
+    if uid and db is not None:
+        try:
+            from lazy_timer import lazy_timer
+            from types import SimpleNamespace
+            ctx = SimpleNamespace(db=db, log=log, is_login_settlement=True)
+            if now_ts is None:
+                lazy_timer.pulse(ctx, uid, force=True)
+            else:
+                lazy_timer.pulse(ctx, uid, now_ts=now_ts, force=True)
+        except Exception as exc:
+            log(f"[login] 登录前置 lazy_timer 脉冲异常: {exc}", "WARN")
+        from lazy_timer import get_daily_5am_ts
+        from regression_service import credit_sign_day
+        current = int(time.time() if now_ts is None else now_ts)
+        credit_sign_day(db, uid, current, get_daily_5am_ts(current))
+    return reconcile_oath_rights_before_login(db, uid, log)
+
+
+def prepare_skin_draw_login(db, uid, version):
+    from codec import encode
+    from skin_draw_service import login_packets
+    result = []
+    for cmd, data in login_packets(db, uid, version):
+        payload = encode(f'sc_{cmd}', data)
+        if not payload:
+            raise RuntimeError(f'sc_{cmd} 抽取活动进度编码为空')
+        result.append(LoginSnapshot.generated(cmd, payload))
+    has_draws = bool(db.query('SELECT 1 FROM user_skin_draw_pool WHERE uid=? AND drawn_num>0 LIMIT 1', (uid,)))
+    return result, has_draws
+
+
+def place_skin_draw_frames(frames, skin_frames, commands):
+    """Keep compatible activity slots and place new activities with their peers."""
+    from codec import decode
+
+    prerequisites = (20007, 20009, 11001)
+    first_allowed = max((i for i, row in enumerate(frames) if row[1] in prerequisites), default=-1)
+    pending = {(row[1], decode(row[3], f'sc_{row[1]}').get('activity_id')): row for row in skin_frames}
+    result = []
+    for index, row in enumerate(frames):
+        cmd = row[1]
+        if cmd not in commands:
+            result.append(row)
+        elif index > first_allowed and pending:
+            try:
+                activity_id = captured_frame_data(row, decode).get('activity_id')
+            except (AttributeError, IndexError, TypeError, ValueError, zlib.error):
+                continue
+            replacement = pending.pop((cmd, activity_id), None)
+            if replacement is not None:
+                result.append(replacement)
+    for (cmd, _), row in pending.items():
+        peer = max((i for i, frame in enumerate(result) if frame[1] == cmd), default=-1)
+        if peer == -1:
+            peer = max((i for i, frame in enumerate(result) if frame[1] in commands or frame[1] in prerequisites),
+                       default=-1)
+        result.insert(peer + 1, row)
+    return result
+
+
+def place_regression_frames(frames, db, uid, now_ts, allowed):
+    from codec import encode
+    from regression_service import INACTIVE_FLAGS, LOGIN_DEPENDENCIES, RECORDED_LOGIN_COMMANDS, snapshots
+
+    has_flags_slot = any(row[1] == 62019 for row in frames)
+    state = snapshots(db, uid, now_ts, include_inactive_flags=has_flags_slot)
+    if 62011 in state and not allowed(62011):
+        state = {62019: INACTIVE_FLAGS} if has_flags_slot else {}
+    rows = []
+    for cmd, data in state.items():
+        if allowed(cmd):
+            payload = encode(f"sc_{cmd}", data)
+            if not payload:
+                raise RuntimeError(f"sc_{cmd} 回归活动状态编码失败")
+            rows.append(LoginSnapshot.generated(cmd, payload))
+    dependencies = LOGIN_DEPENDENCIES | {16015}
+    after = next((row[1] for row in reversed(frames) if row[1] in dependencies), None)
+    return replace_login_group(frames, RECORDED_LOGIN_COMMANDS, 62019, rows, after=after)
+
+
+def validate_regression_frames(planned, log):
+    """The native 62011 callback indexes the return shop immediately."""
+    from codec import decode, encode
+    from regression_service import INACTIVE_FLAGS, LOGIN_DEPENDENCIES, has_return_shop
+    from transport import unpack_down
+
+    group_start = next((idx for idx, (cmd, _) in enumerate(planned) if cmd in (62019, 62011, 62015)), len(planned))
+    if not any(cmd == 62011 for cmd, _ in planned):
+        return planned
+    previous = {cmd: frame for cmd, frame in planned[:group_start] if cmd in LOGIN_DEPENDENCIES}
+    if LOGIN_DEPENDENCIES <= previous.keys():
+        shop = decode(unpack_down(previous[20009])["payload"], "sc_20009")
+        if has_return_shop(shop):
+            return planned
+    log("[回归] 登录缺少回归商店或基础状态，本次隐藏活动", "WARN")
+    return [(cmd, pack_down(cmd, encode("sc_62019", INACTIVE_FLAGS)) if cmd == 62019 else frame)
+            for cmd, frame in planned if cmd not in (62011, 62015)]
+
+
+def build_trust_login_payload(db, uid, cmd, encode):
+    if cmd == 73007:
+        rows = db.query("SELECT key_id FROM claim_ledger WHERE uid=? AND kind='relation_story' ORDER BY key_id",
+                        (uid,)) if uid else ()
+        data = {"got_reward_id_list": [int(row["key_id"]) for row in rows]}
+    elif db and uid:
+        from trust_service import TrustService
+        trust = TrustService.get_instance()
+        data = (trust.get_displace_limit_payload(db, uid) if cmd == 73005
+                else trust.get_combo_skill_payload(db, uid))
+    else:
+        data = {"limit_list": []} if cmd == 73005 else {"info": {"skill_list": []}}
+    payload = encode(f"sc_{cmd}", data)
+    if not isinstance(payload, bytes):
+        raise ValueError(f"sc_{cmd} 编码结果不是字节")
+    return payload
+
+
+def materialize_matrix_login(frames, db, uid, generator, allowed, *, version, now_ts):
+    from matrix_login import COMMANDS
+
+    original = {}
+    for row in frames:
+        if row[1] in COMMANDS:
+            original.setdefault(row[1], row)
+    if not original:
+        return frames
+
+    rows = []
+    if allowed(48001):
+        for cmd in COMMANDS:
+            if not allowed(cmd):
+                continue
+            payload = generator.gen_payload(cmd, uid=uid, db=db, res_version=version, now_ts=now_ts)
+            if not isinstance(payload, bytes):
+                raise RuntimeError(f"sc_{cmd} 矩阵状态生成失败")
+            previous = original.get(cmd)
+            rows.append(LoginSnapshot(previous[0], cmd, previous[2], payload) if previous else
+                        LoginSnapshot.generated(cmd, payload))
+    return replace_login_group(frames, COMMANDS, 48001, rows, template_commands=(48001,))
+
+
+def insert_activity_metadata(planned, slots, metadata, after_directory, encode):
+    from activity_login_metadata import FIRST_INSTANCE
+
+    insertions = {}
+    used_headers = set()
+    for cmd, identity, data in metadata:
+        captured = slots[cmd]
+        ordinal = int(identity != FIRST_INSTANCE.get(cmd, identity))
+        if ordinal < len(captured):
+            position, header = captured[ordinal]
+        else:
+            position, header = (captured[-1][0] if captured else after_directory), None
+        payload = encode(f"sc_{cmd}", data)
+        if not isinstance(payload, bytes):
+            raise RuntimeError(f"sc_{cmd} 活动状态编码失败")
+        slot = (cmd, ordinal)
+        if header and slot not in used_headers:
+            packet = pack_login_payload(cmd, payload, header)
+            used_headers.add(slot)
+        else:
+            packet = pack_down(cmd, payload)
+        insertions.setdefault(max(position, after_directory), []).append((cmd, packet))
+
+    for position in sorted(insertions, reverse=True):
+        planned[position:position] = insertions[position]
+
+
+def recorded_archive_ids(payload_json, blob):
+    from codec import decode
+
+    try:
+        data = json.loads(payload_json) if isinstance(payload_json, str) else payload_json
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        try:
+            data = decode(maybe_inflate(blob)[0], "sc_24045")
+        except (TypeError, ValueError):
+            return set()
+    ids = (data or {}).get("plot_list", ())
+    if not isinstance(ids, (list, tuple)):
+        return set()
+    return {value for value in ids if type(value) is int and value > 0}
+
+
+def empty_recorded_initializer(cmd, payload_json, blob):
+    field = EMPTY_INITIALIZER_FIELDS[cmd]
+    if maybe_inflate(blob)[0]:
+        return False
+    try:
+        data = json.loads(payload_json or "{}")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(data, dict) and data.keys() <= {field} and data.get(field, []) == []
+
+
+def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
+    """Settle the account and assemble the ordered wire frames without a socket."""
+    log = log or (lambda *a, **k: None)
+    frames = load_login_push(db)
+    if not frames or frames[-1][1] != 10201:
+        log("[login] login_push 缺少 sc_10201，无法发送完整登录流", "WARN")
+        return LoginPlan((), 0, {})
+    completion = frames[-1]
+    frames = [row for row in frames[:-1] if row[1] not in (10039, 10043)]
+    original_plot_count = sum(row[1] == 24009 for row in frames)
+    frames = single_plot_progress_frame(frames)
+    if original_plot_count > 1:
+        log(f'[login] sc_24009 合并 {original_plot_count} 帧为一次全量进度', 'INFO')
+    from new_player_service import enabled as _fresh_enabled
+    from multiplayer_policy import blocks_command
+    fresh_save=_fresh_enabled(db,uid)
+    from new_player_login_policy import LoginPolicy
+    login_policy = LoginPolicy(db, uid)
+    login_policy.report(log)
     # Progress is account data even when an older login row is static.
-    # Supply missing packets before the login-complete marker as well.
+    # Missing snapshots use the neighboring business slots in the recorded flow.
     present_cmds = {row[1] for row in frames}
+    for cmd in (*DORM_LOGIN_SNAPSHOTS, 40023, 14201, 85101):
+        if cmd in present_cmds:
+            place_login_snapshot(frames, cmd)
+    if 16015 in present_cmds:
+        # Keep the first draw initialization before any later activity frames.
+        place_login_snapshot(frames, 16015)
     if fresh_save:
-        missing_fresh=[cmd for cmd in (12009,12011,12111,28001,41001,59011) if cmd not in present_cmds]
-        marker=next((i for i,row in enumerate(frames) if row[1]==10201),len(frames))
-        frames[marker:marker]=[(0,cmd,generator.build_frame(cmd,b'')[:11],b'',1,None) for cmd in missing_fresh]
-    missing_account_pushes = [cmd for cmd in (47001, 47003, 24029, 24061, 30001, 19029, 34031, 34023, 34101, 52021, 53001, 68181, 12119, 89011, 68171, 24051, 24043, 85035, 49001, 49023, 51001, 83016, 83017, 83020, 83021, 83026, 79601, 28801, 28837, 86035) if cmd not in present_cmds]
-    if missing_account_pushes:
-        marker = next((i for i, row in enumerate(frames) if row[1] == 10201), len(frames))
-        additions = [(0, cmd, generator.build_frame(cmd, b"")[:11], b"", 1, None)
-                     for cmd in missing_account_pushes]
-        frames[marker:marker] = additions
-    # p49 initializes account-wide progress/time tables. Captured duplicate or
-    # missing rows must never revive another account's exploration state.
-    chess_commands = (49001, 49023)
-    frames = [r for r in frames if r[1] not in chess_commands]
-    marker = next((i for i,r in enumerate(frames) if r[1] == 10201), len(frames))
-    frames[marker:marker] = [(0,cmd,generator.build_frame(cmd,b'')[:11],b'',1,None)
-                             for cmd in chess_commands if login_policy.allows(cmd)]
+        for cmd in (12009, 12011, 12111, 28001, 41001, 59011):
+            if cmd not in present_cmds:
+                place_login_snapshot(frames, cmd)
+    elif generator is not None and db.get_system_config('save.profile') == 'capture_import_v1':
+        place_login_snapshot(frames, 59011)
+    for cmd in (23015, 47001, 47003, 24029, 24061, 30001, 19029, 34031, 34023, 34101,
+                52021, 53001, 68181, 12119, 89011, 68171, 24051, 24043, 85035,
+                51001, 83016, 83017, 83020, 83021, 83026, 21001, 32011):
+        if cmd not in present_cmds:
+            place_login_snapshot(frames, cmd)
+    # Account-owned full snapshots keep their first recorded slots.
+    for cmd in (49023, 49001, 79601, 28801, 28837, 86035, 86037):
+        if login_policy.allows(cmd):
+            place_login_snapshot(frames, cmd)
     # 83017's Lua reader requires the activity initialized by83016 first.
     schedules=[r for r in frames if r[1]==83017]
     if schedules:
         frames=[r for r in frames if r[1]!=83017]
         at=next(i for i,r in enumerate(frames) if r[1]==83016)+1
         frames[at:at]=schedules[:1]
-    # These readers initialize whole tables. Replace captured duplicates with
-    # exactly one account-owned snapshot after the activity topology.
-    quanzhou_commands = (79601, 28801, 28837, 86035)
-    frames = [r for r in frames if r[1] not in quanzhou_commands]
-    marker = next((i for i, r in enumerate(frames) if r[1] == 10201), len(frames))
-    frames[marker:marker] = [(0, cmd, generator.build_frame(cmd, b'')[:11], b'', 1, None)
-                             for cmd in quanzhou_commands if login_policy.allows(cmd)]
-    frames = [(seq, cmd, h, p, 1 if cmd == 15009 else dynamic, pj)
-              for seq, cmd, h, p, dynamic, pj in frames]
-    # 一次登录洪流必须只属于一个资源版本。运行中切换只影响下一次洪流，
-    # 避免 192 帧发送途中出现 229/311 活动 ID 混发。
+    # 一次登录洪流固定一个资源版本，避免发送途中混发 229/311 活动 ID。
     import res_version_manager as _rvm
     login_res_version = _rvm.get_current_version()
     # 311_CORE_VERIFICATION_GUARD:
@@ -183,361 +536,424 @@ def send_login_flood(sock, db, uid, generator, frame_delay=0.0, log=None):
     # 中索引 ActivityCfg[nil] 并卡死大厅 Loading。这里必须跳过整帧，不能返回 None 走 blob 兜底。
     login_ver_cfg = _rvm.get_version_config(login_res_version)
     suppressed_cmds = set(login_ver_cfg.get("suppressed_cmds", set()))
-    sent = dyn_hit = 0
-    first_frame_ns = login_marker_ns = last_frame_ns = None
+    if getattr(login_policy, 'mode', None) == 'unlocked':
+        suppressed_cmds.add(83401)
+    dyn_hit = 0
     generation_timings = {28001: (0, 0), 16015: (0, 0)}
 
-    def send_frame(cmd, frame):
-        nonlocal sent, first_frame_ns, login_marker_ns, last_frame_ns
-        sock.sendall(frame)
-        last_frame_ns = time.perf_counter_ns()
-        sent += 1
-        if first_frame_ns is None:
-            first_frame_ns = last_frame_ns
-        if cmd == 10201 and login_marker_ns is None:
-            login_marker_ns = last_frame_ns
-
-    def elapsed_ms(end_ns):
-        return "-" if end_ns is None else f"{(end_ns - started_ns) / 1_000_000:.2f}"
-
-    sock.settimeout(5)
-
-    # 登录前置强制触发 lazy_timer 脉冲（保证登录洪流下发的所有数据处于最新周期状态）
-    if uid and db is not None:
-        try:
-            from lazy_timer import lazy_timer
-            class _LoginCtx:
-                is_login_settlement = True
-
-                def __init__(self, d, l):
-                    self.db = d
-                    self.log = l
-            lazy_timer.pulse(_LoginCtx(db, log), uid, force=True)
-        except Exception as _lte:
-            log(f"[login] 登录前置 lazy_timer 脉冲异常: {_lte}", "WARN")
-
-    oath_rights_profile = reconcile_oath_rights_before_login(db, uid, log)
-    # Replace every historical draw row, including static rows and missing pools.
-    # Insert the whole catalogue after activity topology and before login complete.
+    oath_rights_profile = settle_login_state(db, uid, login_policy, log)
+    if login_policy.allows(25009):
+        place_resource_progress_frames(frames, db, uid)
+    if login_policy.allows(42001) and 42001 not in suppressed_cmds:
+        place_enchantment_snapshot(frames, db, uid)
+    if login_policy.allows(60201) and 60201 not in suppressed_cmds:
+        frames = place_resident_point_frames(frames, db, uid,
+            lambda command: login_policy.allows(command) and command not in suppressed_cmds
+            and not blocks_command(command))
+    # Rebind recorded skin activities and slot newly available activities by domain.
     from skin_draw_service import DRAW_STATE_COMMANDS
     if any(login_policy.allows(cmd) for cmd in DRAW_STATE_COMMANDS):
-        skin_frames, skin_draw_profile = prepare_skin_draw_login(db, uid, login_res_version, generator)
+        skin_frames, skin_draw_profile = prepare_skin_draw_login(db, uid, login_res_version)
         skin_frames = [row for row in skin_frames if login_policy.allows(row[1])]
     else:
         # Skip before pool initialization as well as before transmission.
         skin_frames, skin_draw_profile = [], False
-    frames = [row for row in frames if row[1] not in DRAW_STATE_COMMANDS]
     # 限期委培与联防协议状态由当前活动列表和存档生成。
     activity_state_commands = (64077, 64081, 64083, 76151)
     frames = [row for row in frames if row[1] not in activity_state_commands]
-    marker = next((i for i, row in enumerate(frames) if row[1] == 10201), len(frames))
+    # Some captures already contain 45001. One owner emits the live states after 45201.
+    if (generator is not None and login_policy.allows(45201) and 45201 not in suppressed_cmds
+            and not blocks_command(45201) and any(row[1] == 45201 for row in frames)):
+        frames = [row for row in frames if row[1] not in BOSS_LOGIN_FOLLOWUPS]
+    present_cmds = {row[1] for row in frames}
     if skin_frames:
         for cmd in (20007, 20009, 11001):
             if cmd not in present_cmds:
-                frames.insert(marker, (0, cmd, generator.build_frame(cmd, b'')[:11], b'', 1, None))
-                marker += 1
-    frames[marker:marker] = skin_frames
+                place_login_snapshot(frames, cmd)
+    frames = place_skin_draw_frames(frames, skin_frames, DRAW_STATE_COMMANDS)
     dynamic_profile = oath_rights_profile or skin_draw_profile
     if dynamic_profile and 32009 not in present_cmds:
-        marker = next((i for i, row in enumerate(frames) if row[1] == 10201), len(frames))
-        frames.insert(marker, (0, 32009, generator.build_frame(32009, b"")[:11], b"", 1, None))
+        place_login_snapshot(frames, 32009)
 
     # Replace captured PVE snapshots as one coherent account-owned sequence.
     # Replay actions are request-only: 89113 would launch battle during login.
     from autochess_login import prepare_login_frames as prepare_autochess_login
-    frames, autochess_payloads = prepare_autochess_login(
+    frames, _ = prepare_autochess_login(
         frames, db, uid, generator, login_policy, log)
     from rogueteam_login import prepare_login_frames as prepare_rogueteam_login
-    frames, rogue_payloads = prepare_rogueteam_login(frames, db, uid, generator, login_policy)
-    from polyhedron_login import prepare_login_frames as prepare_polyhedron_login
-    frames, polyhedron_payloads = prepare_polyhedron_login(
-        frames, db, uid, generator, login_policy, res_version=login_res_version)
-    owned_payloads = {**autochess_payloads, **rogue_payloads, **polyhedron_payloads}
-
-    from core_special_challenge import COMMANDS as special_commands, active_groups
+    frames, _ = prepare_rogueteam_login(frames, db, uid, generator, login_policy)
+    from polyhedron_login import build_activity_payload, prepare_login_frames as prepare_polyhedron_login
     special_now = int(time.time())
-    topology_index = next((i for i, row in enumerate(frames) if row[1] == 11001), -1)
-    marker_index = next((i for i, row in enumerate(frames) if row[1] == 10201), len(frames))
-    special_slot = next((i for i in range(topology_index + 1, marker_index)
-                         if frames[i][1] in special_commands.values()), marker_index)
-    special_insert_at = sum(row[1] not in special_commands.values() for row in frames[:special_slot])
-    frames = [row for row in frames if row[1] not in special_commands.values()]
+    frames = place_regression_frames(
+        frames, db, uid, special_now,
+        lambda cmd: login_policy.allows(cmd) and cmd not in suppressed_cmds and not blocks_command(cmd),
+    )
+    if generator is not None and 11015 not in suppressed_cmds:
+        from generator import seven_day_sign_end_ts
+        sign_end = seven_day_sign_end_ts(db, uid, int(login_ver_cfg["sign_activity_id"]), login_res_version)
+        if sign_end is not None and sign_end <= special_now:
+            frames = [row for row in frames if row[1] != 11015]
+    frames, polyhedron_payloads = prepare_polyhedron_login(
+        frames, db, uid, generator, login_policy, res_version=login_res_version, now_ts=special_now)
+
+    from core_special_challenge import COMMANDS as special_modes, active_groups
+    special_commands = frozenset(special_modes.values())
+    special_rows = []
     if generator is not None:
-        special_rows = []
         for group in active_groups(login_res_version, special_now):
-            cmd = special_commands[group.mode]
+            cmd = special_modes[group.mode]
             if login_policy.allows(cmd) and cmd not in suppressed_cmds:
                 payload = generator.gen_payload(cmd, uid=uid, db=db, res_version=login_res_version,
                                                 special_now=special_now)
                 if not payload:
                     raise RuntimeError(f"特殊挑战状态 sc_{cmd} 生成失败")
-                owned_payloads[cmd] = payload
-                special_rows.append((0, cmd, generator.build_frame(cmd, b"")[:11], payload, 0, None))
-        frames[special_insert_at:special_insert_at] = special_rows
+                special_rows.append(LoginSnapshot.generated(cmd, payload))
+    frames = replace_login_group(frames, special_commands, 89013, special_rows, after=11001)
+    if generator is not None:
+        frames = materialize_matrix_login(
+            frames, db, uid, generator,
+            lambda cmd: login_policy.allows(cmd) and cmd not in suppressed_cmds and not blocks_command(cmd),
+            version=login_res_version, now_ts=special_now)
 
     try:
         from codec import encode as _codec_encode
-        _c_enc = _codec_encode
     except Exception:
         _codec_encode = None
 
+    # sc_11001 已携带当前多维活动。稀疏模板缺少活动拓扑时，在玩法快照前补入。
+    if (18001 in polyhedron_payloads and login_policy.allows(11003) and 11003 not in suppressed_cmds
+            and not any(row[1] in (11001, 11003) for row in frames)):
+        place_login_snapshot(frames, 11003, before=18001,
+                             encoded=build_activity_payload(login_res_version, special_now))
+
     if login_policy.allows(73007) and 73007 not in suppressed_cmds:
         try:
-            claimed_rows = db.query(
-                "SELECT key_id FROM claim_ledger WHERE uid=? AND kind='relation_story' ORDER BY key_id",
-                (uid,),
-            ) if uid else ()
-            story_payload = _codec_encode("sc_73007", {
-                "got_reward_id_list": [int(row["key_id"]) for row in claimed_rows],
-            })
-            if not isinstance(story_payload, bytes):
-                raise ValueError("羁绊领奖状态编码失败")
+            story_payload = build_trust_login_payload(db, uid, 73007, _codec_encode)
         except Exception as exc:
             frames = [row for row in frames if row[1] != 73007]
             log(f"[login] 羁绊领奖状态不可用，跳过 sc_73007: {exc}", "WARN")
         else:
-            # An empty payload is a valid snapshot. Preserve the first capture's
-            # position and header, or insert a missing snapshot before login completion.
-            owned_payloads[73007] = story_payload
-            story_index = next((i for i, row in enumerate(frames) if row[1] in (73007, 10201)), len(frames))
-            if story_index == len(frames) or frames[story_index][1] == 10201:
-                header = generator.build_frame(73007, b"")[:11]
-                frames.insert(story_index, (0, 73007, header, b"", 0, None))
-            frames[story_index + 1:] = [row for row in frames[story_index + 1:] if row[1] != 73007]
+            place_login_snapshot(frames, 73007, encoded=story_payload)
 
-    prepared_ns = time.perf_counter_ns()
-    try:
-        for seq, cmd, header, blob, dynamic, payload_json in frames:
-            if blocks_command(cmd):
-                log(f'[offline] omit sc_{cmd}: multiplayer disabled','INFO')
-                continue
-            if not login_policy.allows(cmd):
-                continue
-            if fresh_save and cmd==10039:
-                # GatewayHandler already supplies the actual endpoint/session.
-                # Never replay or zero this authentication response on game TCP.
-                continue
-            if cmd in suppressed_cmds:
-                log(
-                    f"[login] version={login_res_version} 跳过不兼容推送 sc_{cmd} "
-                    "(THEME44_CORE_VERIFICATION_GUARD)",
-                    "INFO",
-                )
-                continue
-            gen = owned_payloads.get(cmd)
-            osiris_point_push = cmd == 60201 and payload_json and json.loads(payload_json).get('activity_id') == 323801
-            if osiris_point_push:
-                from osiris_service import point_payload
-                gen = _codec_encode('sc_60201',point_payload(db,uid))
-                if not gen:
-                    raise RuntimeError('战术研习积分帧生成失败')
-
-            # 1. dynamic == 1 时优先使用 generator 业务生成器
-            if cmd not in owned_payloads and not osiris_point_push and (fresh_save or dynamic or cmd in (47001, 47003, 24029, 24061, 30001, 11001, 18001, 20007, 20009, 52001, 52021, 53001, 19029, 34031, 34023, 34025, 34101, 68181, 12119, 89011, 68171, 24051, 24043, 85035, 49001, 49023, 51001, 83016, 83017, 83020, 83021, 83026, 79601, 28801, 28837, 86035) or (cmd == 32009 and dynamic_profile)) and generator is not None:
-                try:
-                    version_args = {"res_version": login_res_version}
-                    if cmd == 11001:
-                        version_args["special_now"] = special_now
-                    timing = generation_timings.get(cmd)
-                    generation_started_ns = time.perf_counter_ns() if timing is not None else None
-                    try:
-                        gen = generator.gen_payload(cmd, uid=uid, db=db, **version_args)
-                    finally:
-                        if generation_started_ns is not None:
-                            calls, duration_ns = timing
-                            generation_timings[cmd] = (
-                                calls + 1, duration_ns + time.perf_counter_ns() - generation_started_ns,
-                            )
-                except Exception as e:
-                    log(f"[login] sc_{cmd} 业务动态生成异常: {e}", "WARN")
-                    if fresh_save or cmd in (13009, 14009, 46011, 47001, 47003, 24009, 24029, 24061, 30001, 11001, 18001, 20007, 20009, 52001, 52021, 53001, 19029, 34031, 34023, 34025, 34101, 68181, 12119, 89011, 68171, 24051, 24043, 85035, 49001, 49023, 51001, 83016, 83017, 83020, 83021, 83026, 79601, 28801, 28837, 86035) or (cmd == 32009 and dynamic_profile):
-                        raise RuntimeError(f"sc_{cmd} 当前资产读取失败，拒绝回退旧录制资产") from e
-            if cmd in (68181, 12119, 89011, 68171, 24051, 24043, 85035, 49001, 49023, 51001, 83016, 83017, 83020, 83021, 83026, 79601, 28801, 28837, 86035) and gen is None:
-                raise RuntimeError(f'Ash account push {cmd} missing dynamic payload')
-            if cmd in (47001, 47003) and gen is None:
-                raise RuntimeError(f"sc_{cmd} 教学进度生成失败")
-            if cmd == 15009 and gen is None:
-                raise RuntimeError('sc_15009 当前货币状态生成失败')
-            if cmd in (34031, 34023, 34025, 34101) and gen is None:
-                raise RuntimeError(f'sc_{cmd} 权益状态生成失败，拒绝回退录制状态')
-            if cmd in (24029, 24061) and gen is None:
-                raise RuntimeError(f'sc_{cmd} 主线地图进度生成失败')
-            if cmd == 24009 and gen is None:
-                raise RuntimeError('sc_24009 主支线进度生成失败，拒绝回退旧录制进度')
-            if cmd == 52001 and gen is None:
-                raise RuntimeError('sc_52001 图鉴进度生成失败')
-            if cmd == 52021 and gen is None:
-                raise RuntimeError('sc_52021 过场图设置生成失败')
-            if cmd == 53001 and gen is None:
-                raise RuntimeError('sc_53001 成就状态恢复失败')
-            if cmd == 30001 and gen is None:
-                raise RuntimeError('sc_30001 邮件摘要生成失败')
-            if cmd == 18001 and gen is None:
-                raise RuntimeError('sc_18001 多维历程生成失败')
-            if cmd == 19029 and gen is None:
-                raise RuntimeError('sc_19029 本地角色聊天初始化失败，拒绝回退旧好友记录')
-            if cmd == 32009 and dynamic_profile and gen is None:
-                raise RuntimeError("sc_32009 装扮状态生成失败")
-            if cmd == 63005 and gen is None and generator is not None:
-                gen = generator.gen_payload(cmd, uid=uid, db=db, res_version=login_res_version)
-                if not gen:
-                    raise RuntimeError("sc_63005 编队状态生成失败")
-            if cmd in (11001, 20007, 20009) and gen is None:
-                raise RuntimeError(f"sc_{cmd} 抽取活动/票券配置生成失败")
-
-            if fresh_save and gen is None:
-                import schema_default
-                initial=schema_default.default_obj(f'sc_{cmd}')
-                if not login_policy.allows_empty_default(cmd,initial):
-                    keys=','.join(login_policy.empty_omissions[cmd])
-                    log(f'[login-policy] omit sc_{cmd}: no state generator; {keys}=0','INFO')
-                    continue
-                gen=schema_default.build(f'sc_{cmd}')
-                if gen is None:
-                    raise RuntimeError(f'新档 sc_{cmd} 没有可用初始响应')
-                log(f'[new-save] sc_{cmd} 使用字段完整的空初始响应','INFO')
-
-            # 2. 非 dynamic 帧（或 generator 未实现该 cmd），走 payload_json 现场 Protobuf 编码
-            if gen is None and payload_json and _codec_encode is not None:
-                try:
-                    json_data = json.loads(payload_json) if isinstance(payload_json, str) else payload_json
-                    if isinstance(json_data, dict):
-                        gen = _codec_encode(f"sc_{cmd}", json_data)
-                except Exception as e:
-                    log(f"[login] sc_{cmd} JSON 动态编码异常，降级至 blob: {e}", "WARN")
-
-            # 3. 动态组包与压缩适配
-            if gen is not None:
-                # 若业务生成器直接返回了 dict 数据对象，在此统一进行 Protobuf 序列化
-                if isinstance(gen, dict) and _codec_encode is not None:
-                    try:
-                        gen = _codec_encode(f"sc_{cmd}", gen)
-                    except Exception as e:
-                        log(f"[login] sc_{cmd} 动态生成 dict 转 Protobuf 异常: {e}", "WARN")
-                        gen = None
-
-            if gen is not None and isinstance(gen, (bytes, bytearray)):
-                orig_is_comp = (len(header) > 2 and header[2] == 1)
-                is_compressed = False
-                if orig_is_comp or (len(gen) > 10240 and cmd not in (30017, 91001, 25465)):
-                    if gen[:2] != b"\x78\x9c":
-                        gen = zlib.compress(gen)
-                    is_compressed = True
-                elif gen[:2] == b"\x78\x9c":
-                    is_compressed = True
-
-                _hd = bytearray(header)
-                _hd[2] = 1 if is_compressed else 0  # byte 2: ZLIB 压缩标志
-                _hd[3] = 0                          # byte 3: 恒为 0
-                _hd[4] = 1 if cmd > 65535 else 0    # byte 4: 高位协议标志（客户端据此累加 65536 偏移）
-                header = bytes(_hd)
-                frame = rebuild(header, gen)
-                dyn_hit += 1
-            else:
-                if fresh_save:
-                    raise RuntimeError(f'新档 sc_{cmd} 禁止回退录制玩家数据')
-                # 4. 终极兜底：使用原始 blob 组帧
-                if len(header) > 2 and header[2] == 1:
-                    if blob and blob[:2] not in (b"\x78\x9c", b"\x78\x01", b"\x78\xda", b"\x78\x5e"):
-                        blob = zlib.compress(blob)
-                elif len(header) > 2 and header[2] == 0:
-                    if blob and blob[:2] in (b"\x78\x9c", b"\x78\x01", b"\x78\xda", b"\x78\x5e"):
-                        try:
-                            blob = zlib.decompress(blob)
-                        except Exception:
-                            pass
-                frame = rebuild(header, blob)
-
-            send_frame(cmd, frame)
-
-            if cmd == 11001 and gen:
-                from codec import decode
-                from cultivate_hero_service import login_frames as cultivate_login_frames
-                from pt_scroll_service import login_frames as pt_scroll_login_frames
-                activities = decode(gen, "sc_11001").get("activity_list", [])
-                for command, prepare in ((64077, cultivate_login_frames), (76151, pt_scroll_login_frames)):
-                    if login_policy.allows(command):
-                        for packet in prepare(db, uid, activities, _codec_encode):
-                            send_frame(packet.cmd, generator.build_frame(packet.cmd, packet.payload))
-                            dyn_hit += 1
-
-            # 梦境再构联动补发 45001（普通首领列表）与 45101（进阶首领列表）
-            if cmd == 45201 and generator is not None:
-                for extra_cmd in (45001, 45101):
-                    if not login_policy.allows(extra_cmd):
-                        continue
-                    try:
-                        ext_gen = generator.gen_payload(
-                            extra_cmd, uid=uid, db=db, res_version=login_res_version
-                        )
-                        if ext_gen:
-                            ext_frame = generator.build_frame(extra_cmd, ext_gen)
-                            send_frame(extra_cmd, ext_frame)
-                            dyn_hit += 1
-                            if frame_delay:
-                                time.sleep(frame_delay)
-                    except Exception as e:
-                        log(f"[login] 联动下发 sc_{extra_cmd} 异常: {e}", "WARN")
-
-            if frame_delay:
-                time.sleep(frame_delay)
-
-        if login_policy.allows(11003):
-            # 多维变量联动下发 sc_11003：活动 ID/theme 与资源版本同步，
-            # stop_time就是客户端展示的刷新时间，与实际历程周期共用一个计算器。
-            # 多维变量周期 11003 推送
-            try:
-                import weekly_challenge_service as _wcs
-                from codec import encode as _c_enc
-                p11003 = _c_enc("sc_11003", {
-                    "activity": _wcs.get_polyhedron_activity(login_res_version)
-                })
-                if p11003 and generator is not None:
-                    frame_11003 = generator.build_frame(11003, p11003)
-                    send_frame(11003, frame_11003)
-                    dyn_hit += 1
-            except Exception as _e:
-                log(f"[login] 多维变量周期 11003 推送异常: {_e}", "WARN")
-
-        # 好感与人际关系网登录联动推送：sc_73005 (礼物置换限额) + sc_73001 (连携技能网)
+    for cmd in (73005, 73001):
+        if not login_policy.allows(cmd) or cmd in suppressed_cmds:
+            continue
         try:
-            from trust_service import TrustService
-            _trust_svc = TrustService.get_instance()
-            p73005 = _c_enc("sc_73005", _trust_svc.get_displace_limit_payload(db, uid) if (db and uid) else {"limit_list": []})
-            if p73005 and generator is not None:
-                send_frame(73005, generator.build_frame(73005, p73005))
+            payload = build_trust_login_payload(db, uid, cmd, _codec_encode)
+        except Exception as exc:
+            frames = [row for row in frames if row[1] != cmd]
+            log(f"[login] sc_{cmd} 当前好感状态不可用，跳过模板: {exc}", "WARN")
+        else:
+            place_login_snapshot(frames, cmd, before=73007 if cmd == 73005 else None, encoded=payload)
+
+    from login_frame_settings import FRAME_NAMES, build_payloads
+    settings_commands = (cmd for cmd in FRAME_NAMES
+                         if cmd not in suppressed_cmds and login_policy.allows(cmd) and not blocks_command(cmd))
+    present_settings = {row[1] for row in frames if row[1] in FRAME_NAMES}
+    for cmd, payload in build_payloads(db, settings_commands, present=present_settings, uid=uid).items():
+        place_login_snapshot(frames, cmd, encoded=payload)
+    if (generator is not None and login_policy.allows(85105) and 85105 not in suppressed_cmds
+            and not blocks_command(85105)):
+        place_summer_hint_snapshot(frames, db, uid, _codec_encode)
+
+    from login_account_snapshots import ACCOUNT_COMMANDS, account_snapshot, stored_skuld_travel
+    recorded_states = recorded_account_snapshots(frames, db, uid) if generator is not None else {}
+    present = {row[1] for row in frames}
+    for cmd in ACCOUNT_COMMANDS:
+        if (generator is None or cmd in suppressed_cmds
+                or not login_policy.allows(cmd) or blocks_command(cmd)):
+            continue
+        if cmd in present:
+            body = account_snapshot(db, uid, cmd, recorded_states.get(cmd))
+        elif cmd == 24019:
+            body = stored_skuld_travel(db, uid)
+            if body is None:
+                continue
+        else:
+            continue
+        payload = _codec_encode(f'sc_{cmd}', body)
+        if not isinstance(payload, bytes):
+            raise RuntimeError(f'sc_{cmd} 账号登录快照编码失败')
+        place_login_snapshot(frames, cmd, before=25009 if cmd == 24019 else None, encoded=payload)
+
+    from activity_login_metadata import COMMANDS as metadata_commands, snapshots as activity_metadata
+    metadata_slots = {cmd: [] for cmd in metadata_commands}
+    metadata = ()
+    after_activity_directory = 0
+    archive_state = None
+    archive_delta_sent = False
+    archive_delta_header = None
+    recorded_unlocks = set()
+    if generator is not None and not fresh_save:
+        for row in frames:
+            if row[1] == 24045:
+                recorded_unlocks.update(recorded_archive_ids(row[5], row[3]))
+                archive_delta_header = archive_delta_header or row[2]
+        if recorded_unlocks and db.get_system_config(CAPTURE_STAGE_ARCHIVES_KEY):
+            recorded_unlocks.clear()
+    planned = []
+    for row in chain(frames, (completion,)):
+        _, cmd, header, blob, dynamic, payload_json = row
+        if blocks_command(cmd):
+            log(f'[offline] omit sc_{cmd}: multiplayer disabled','INFO')
+            continue
+        if not login_policy.allows(cmd):
+            continue
+        if cmd in suppressed_cmds:
+            log(
+                f"[login] version={login_res_version} 跳过不兼容推送 sc_{cmd} "
+                "(THEME44_CORE_VERIFICATION_GUARD)",
+                "INFO",
+            )
+            continue
+        if generator is not None and cmd in metadata_slots:
+            metadata_slots[cmd].append((len(planned), header))
+            continue
+        if cmd == 24045 and generator is not None:
+            continue
+        gen = row.encoded if isinstance(row, LoginSnapshot) else None
+        if gen is None and cmd in EMPTY_INITIALIZER_FIELDS and empty_recorded_initializer(cmd, payload_json, blob):
+            gen = b""
+        if (gen is None and generator is not None
+                and (fresh_save or dynamic or cmd in ALWAYS_GENERATED or (cmd == 32009 and dynamic_profile))):
+            try:
+                version_args = {"res_version": login_res_version}
+                if cmd == 11001:
+                    version_args["special_now"] = special_now
+                if cmd in (28001, 35011, 67001, 75009):
+                    version_args["now_ts"] = special_now
+                if cmd == 24043:
+                    from skuld_service import archive_login_state
+                    if archive_state is None:
+                        archive_state = archive_login_state(db, uid)
+                    version_args["archive_state"] = archive_state
+                timing = generation_timings.get(cmd)
+                generation_started_ns = time.perf_counter_ns() if timing is not None else None
+                try:
+                    if cmd == 20007 and prewarm is not None:
+                        gen = prewarm.shop_payload(db, login_res_version)
+                        if gen is not None:
+                            log("[login] sc_20007 命中启动预热", "INFO")
+                    if gen is None:
+                        gen = generator.gen_payload(cmd, uid=uid, db=db, **version_args)
+                finally:
+                    if generation_started_ns is not None:
+                        calls, duration_ns = timing
+                        generation_timings[cmd] = (
+                            calls + 1, duration_ns + time.perf_counter_ns() - generation_started_ns,
+                        )
+            except Exception as e:
+                log(f"[login] sc_{cmd} 业务动态生成异常: {e}", "WARN")
+                if fresh_save or cmd in (23015, 12009, 13009, 14009, 46011, 47001, 47003, 24009, 24029, 24061, 30001, 11001, 18001, 20007, 20009, 52001, 52021, 53001, 19029, 34031, 34023, 34025, 34101, 68181, 12119, 89011, 68171, 24051, 24043, 85035, 49001, 49023, 51001, 83016, 83017, 83020, 83021, 83026, 79601, 28801, 28837, 86035) or (cmd == 32009 and dynamic_profile):
+                    raise RuntimeError(f"sc_{cmd} 当前资产读取失败，拒绝回退旧录制资产") from e
+        if cmd in (68181, 12119, 89011, 68171, 24051, 24043, 85035, 49001, 49023, 51001, 83016, 83017, 83020, 83021, 83026, 79601, 28801, 28837, 86035) and gen is None:
+            raise RuntimeError(f'Ash account push {cmd} missing dynamic payload')
+        if cmd in (47001, 47003) and gen is None:
+            raise RuntimeError(f"sc_{cmd} 教学进度生成失败")
+        if cmd == 15009 and gen is None:
+            raise RuntimeError('sc_15009 当前货币状态生成失败')
+        if (cmd in (23015, 12009, 12111, 14201, 21001, 32011, 40023, 55001, 85101, 86037, 88309, *DORM_LOGIN_SNAPSHOTS)
+                and gen is None and generator is not None):
+            raise RuntimeError(f"sc_{cmd} 当前账号状态生成失败")
+        if cmd in (34031, 34023, 34025, 34101) and gen is None:
+            raise RuntimeError(f'sc_{cmd} 权益状态生成失败，拒绝回退录制状态')
+        if cmd in (24029, 24061) and gen is None:
+            raise RuntimeError(f'sc_{cmd} 主线地图进度生成失败')
+        if cmd == 24009 and gen is None:
+            raise RuntimeError('sc_24009 主支线进度生成失败，拒绝回退旧录制进度')
+        if cmd == 52001 and gen is None:
+            raise RuntimeError('sc_52001 图鉴进度生成失败')
+        if cmd == 52021 and gen is None:
+            raise RuntimeError('sc_52021 过场图设置生成失败')
+        if cmd == 53001 and gen is None:
+            raise RuntimeError('sc_53001 成就状态恢复失败')
+        if cmd == 30001 and gen is None:
+            raise RuntimeError('sc_30001 邮件摘要生成失败')
+        if cmd == 18001 and gen is None:
+            raise RuntimeError('sc_18001 多维历程生成失败')
+        if cmd == 19029 and gen is None:
+            raise RuntimeError('sc_19029 本地角色聊天初始化失败，拒绝回退旧好友记录')
+        if cmd == 32009 and dynamic_profile and gen is None:
+            raise RuntimeError("sc_32009 装扮状态生成失败")
+        if cmd == 63005 and gen is None and generator is not None:
+            gen = generator.gen_payload(cmd, uid=uid, db=db, res_version=login_res_version)
+            if not gen:
+                raise RuntimeError("sc_63005 编队状态生成失败")
+        if cmd in (11001, 20007, 20009) and gen is None:
+            raise RuntimeError(f"sc_{cmd} 抽取活动/票券配置生成失败")
+
+        if fresh_save and gen is None:
+            import schema_default
+            initial=schema_default.default_obj(f'sc_{cmd}')
+            if not login_policy.allows_empty_default(cmd,initial):
+                keys=','.join(login_policy.empty_omissions[cmd])
+                log(f'[login-policy] omit sc_{cmd}: no state generator; {keys}=0','INFO')
+                continue
+            gen=schema_default.build(f'sc_{cmd}')
+            if gen is None:
+                raise RuntimeError(f'新档 sc_{cmd} 没有可用初始响应')
+            log(f'[new-save] sc_{cmd} 使用字段完整的空初始响应','INFO')
+
+        # 2. 非 dynamic 帧（或 generator 未实现该 cmd），走 payload_json 现场 Protobuf 编码
+        if gen is None and payload_json and _codec_encode is not None:
+            try:
+                json_data = json.loads(payload_json) if isinstance(payload_json, str) else payload_json
+                if isinstance(json_data, dict):
+                    gen = _codec_encode(f"sc_{cmd}", json_data)
+            except Exception as e:
+                log(f"[login] sc_{cmd} JSON 动态编码异常，降级至 blob: {e}", "WARN")
+
+        # 3. 动态组包与压缩适配
+        if gen is not None:
+            # 若业务生成器直接返回了 dict 数据对象，在此统一进行 Protobuf 序列化
+            if isinstance(gen, dict) and _codec_encode is not None:
+                try:
+                    gen = _codec_encode(f"sc_{cmd}", gen)
+                except Exception as e:
+                    log(f"[login] sc_{cmd} 动态生成 dict 转 Protobuf 异常: {e}", "WARN")
+                    gen = None
+
+        if cmd == 19039 and (gen == b"" or gen is None and not maybe_inflate(blob)[0]):
+            continue
+        if isinstance(gen, (bytes, bytearray)):
+            frame = pack_login_payload(cmd, gen, header)
+            dyn_hit += 1
+        else:
+            if fresh_save:
+                raise RuntimeError(f'新档 sc_{cmd} 禁止回退录制玩家数据')
+            # 4. 终极兜底：使用原始 blob 组帧
+            if len(header) > 2 and header[2] == 1:
+                if blob and blob[:2] not in (b"\x78\x9c", b"\x78\x01", b"\x78\xda", b"\x78\x5e"):
+                    blob = zlib.compress(blob)
+            elif len(header) > 2 and header[2] == 0:
+                if blob and blob[:2] in (b"\x78\x9c", b"\x78\x01", b"\x78\xda", b"\x78\x5e"):
+                    try:
+                        blob = zlib.decompress(blob)
+                    except Exception:
+                        pass
+            frame = rebuild(header, blob)
+
+        planned.append((cmd, frame))
+
+        if cmd == 24043 and archive_state is not None and not archive_delta_sent:
+            archive_delta_sent = True
+            unlocked, unread = archive_state
+            delta = unread | (recorded_unlocks - unlocked)
+            if (delta and login_policy.allows(24045) and 24045 not in suppressed_cmds
+                    and not blocks_command(24045)):
+                payload = _codec_encode("sc_24045", {"plot_list": sorted(delta)})
+                if not isinstance(payload, bytes) or not payload:
+                    raise RuntimeError("sc_24045 未读档案生成失败")
+                packet = (pack_login_payload(24045, payload, archive_delta_header)
+                          if archive_delta_header else pack_down(24045, payload))
+                planned.append((24045, packet))
                 dyn_hit += 1
 
-            # sc_73001 连携技能（协作技能网）全量等级与进度：客户端 ComboSkillData:InitLevelData 初始化
-            p73001 = _c_enc("sc_73001", _trust_svc.get_combo_skill_payload(db, uid) if (db and uid) else {"info": {"skill_list": []}})
-            if p73001 and generator is not None:
-                send_frame(73001, generator.build_frame(73001, p73001))
-                dyn_hit += 1
-        except Exception as _te:
-            log(f"[login] 礼物置换与连携技能登录态推送异常: {_te}", "WARN")
+        if cmd == 11001 and gen:
+            from codec import decode
+            from cultivate_hero_service import login_frames as cultivate_login_frames
+            from pt_scroll_service import login_frames as pt_scroll_login_frames
+            activities = decode(gen, "sc_11001").get("activity_list", [])
+            for command, prepare in ((64077, cultivate_login_frames), (76151, pt_scroll_login_frames)):
+                if login_policy.allows(command) and command not in suppressed_cmds:
+                    for packet in prepare(db, uid, activities, _codec_encode):
+                        planned.append((packet.cmd, pack_down(packet.cmd, packet.payload)))
+                        dyn_hit += 1
+            after_activity_directory = len(planned)
+            if generator is not None:
+                metadata = tuple(activity_metadata(
+                    db, uid, activities, now_ts=special_now,
+                    allowed=lambda command: login_policy.allows(command)
+                    and command not in suppressed_cmds and not blocks_command(command),
+                    recorded_monster=recorded_states.get(83401)))
 
-        # AI 转译器：静默检测并派发今日节日/节气/生日问候信件
+        # 梦境再构联动补发 45001（普通首领列表）与 45101（进阶首领列表）
+        if cmd == 45201 and generator is not None:
+            for extra_cmd in BOSS_LOGIN_FOLLOWUPS:
+                if not login_policy.allows(extra_cmd) or extra_cmd in suppressed_cmds:
+                    continue
+                try:
+                    ext_gen = generator.gen_payload(
+                        extra_cmd, uid=uid, db=db, res_version=login_res_version
+                    )
+                    if not ext_gen:
+                        continue
+                    ext_frame = pack_down(extra_cmd, ext_gen)
+                except Exception as e:
+                    log(f"[login] 联动下发 sc_{extra_cmd} 异常: {e}", "WARN")
+                    continue
+                planned.append((extra_cmd, ext_frame))
+                dyn_hit += 1
+
+    insert_activity_metadata(planned, metadata_slots, metadata, after_activity_directory, _codec_encode)
+    planned = validate_regression_frames(planned, log)
+    dyn_hit += len(metadata)
+    if not planned or planned[-1][0] != 10201:
+        raise RuntimeError("登录计划缺少末尾 sc_10201")
+    return LoginPlan(tuple(planned), dyn_hit, generation_timings)
+
+
+def send_login_flood(sock, db, uid, generator, frame_delay=0.0, log=None, *,
+                     shuffle_frames=False, prewarm=None, handler_ctx=None):
+    """Build once, then emit the complete login plan and report write timing."""
+    log = log or (lambda *a, **k: None)
+    if handler_ctx is not None:
+        handler_ctx.regression_activity_loaded = False
+    started_ns = time.perf_counter_ns()
+    plan = build_login_plan(db, uid, generator, log=log, prewarm=prewarm)
+    prepared_ns = time.perf_counter_ns()
+    if not plan.frames:
+        return 0, 0
+
+    frames = plan.frames
+    if shuffle_frames:
+        frames = list(frames)
+        random.shuffle(frames)
+        order = ",".join(str(cmd) for cmd, _ in frames)
+        log(f"[login-shuffle] 乱序计划 {len(frames)} 帧，发送顺序 {order}", "INFO")
+
+    sent = 0
+    first_frame_ns = login_marker_ns = last_frame_ns = None
+
+    def elapsed_ms(end_ns):
+        return "-" if end_ns is None else f"{(end_ns - started_ns) / 1_000_000:.2f}"
+
+    sock.settimeout(5)
+    try:
+        for cmd, frame in frames:
+            if sent and frame_delay:
+                time.sleep(frame_delay)
+            sock.sendall(frame)
+            last_frame_ns = time.perf_counter_ns()
+            sent += 1
+            if first_frame_ns is None:
+                first_frame_ns = last_frame_ns
+            if cmd == 10201:
+                login_marker_ns = last_frame_ns
+
         try:
             from ai_translator import AITranslator
             AITranslator.get_instance(db=db).trigger_login_greeting(uid, db=db)
-        except Exception as _aie:
-            log(f"[login] AI 节日问候联动异常: {_aie}", "WARN")
-
-    except OSError as e:
-        log(f"[login] 洪流中断: {e} after {sent} frames", "WARN")
+        except Exception as exc:
+            log(f"[login] AI 节日问候联动异常: {exc}", "WARN")
+    except OSError as exc:
+        log(f"[login] 洪流中断: {exc} after {sent} frames", "WARN")
+        raise
     finally:
         sock.settimeout(None)
         finished_ns = time.perf_counter_ns()
-        task_calls, task_ns = generation_timings[28001]
-        draw_calls, draw_ns = generation_timings[16015]
+        task_calls, task_ns = plan.generation_timings[28001]
+        draw_calls, draw_ns = plan.generation_timings[16015]
         log(
             f"[login] 登录耗时(ms): 准备={elapsed_ms(prepared_ns)} 首帧={elapsed_ms(first_frame_ns)} "
             f"10201={elapsed_ms(login_marker_ns)} 末帧={elapsed_ms(last_frame_ns)} 总计={elapsed_ms(finished_ns)} "
             f"28001生成={task_ns / 1_000_000:.2f}({task_calls}次) "
             f"16015生成={draw_ns / 1_000_000:.2f}({draw_calls}次)"
         )
-    log(f"[login] 登录洪流完成: {sent}/{len(frames)} 帧（动态 {dyn_hit}）")
-    return sent, dyn_hit
+    log(f"[login] 登录洪流完成: {sent}/{len(frames)} 帧（动态 {plan.dynamic_count}）")
+    if handler_ctx is not None:
+        handler_ctx.regression_activity_loaded = any(cmd == 62011 for cmd, _ in frames)
+    return sent, plan.dynamic_count
 
 
 if __name__ == "__main__":

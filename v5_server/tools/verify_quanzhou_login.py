@@ -78,8 +78,10 @@ class QuanzhouLoginTests(MemoryTests):
             packets.append((cmd, codec.decode(data, 'sc_' + str(cmd)), data))
         return packets, logs
 
-    def assert_sequence(self, packets):
-        self.assertEqual([cmd for cmd, _, _ in packets if cmd in (*OWNED, 15009, 10201)], [15009, *OWNED, 10201])
+    def assert_sequence(self, packets, *, captured=True):
+        expected = ([15009, 86035, 28837, 79601, 28801, 10201] if captured
+                    else [28837, 15009, 86035, 79601, 28801, 10201])
+        self.assertEqual([cmd for cmd, _, _ in packets if cmd in (*OWNED, 15009, 10201)], expected)
         self.assertNotIn(17023, [cmd for cmd, _, _ in packets])
         self.assertNotIn(28007, [cmd for cmd, _, _ in packets])
 
@@ -100,7 +102,7 @@ class QuanzhouLoginTests(MemoryTests):
     def test_fresh_account_missing_all_four_packets_gets_ordered_native_snapshots(self):
         before = self.stored_quests()
         packets, _ = self.flood(fresh=True, captured=False)
-        self.assert_sequence(packets)
+        self.assert_sequence(packets, captured=False)
         self.assertEqual(self.stored_quests(), before)
         self.assertEqual({cmd: obj for cmd, obj, _ in packets}[28801], quest.quest_payload(self.db, UID))
 

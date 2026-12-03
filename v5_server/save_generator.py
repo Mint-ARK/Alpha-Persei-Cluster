@@ -347,10 +347,13 @@ def create_save(name, options=None, *, destination=None, master=None):
             raise ValueError('此UID已被本地存档使用，请换一个UID')
         db, report = build_save_workspace(options, uid, master=master)
         try:
+            from mail_service import MailService
             # New exported saves start with isolated, empty API settings.
             # No file/env credentials or donor save profiles are inherited.
             from ai_api_profiles import CONFIG_KEY
-            db.set_system_config(CONFIG_KEY, json.dumps(dict(version=1, active_id='', profiles={}, routes={})))
+            with db.transaction():
+                MailService(db).mark_all_special_letters_read(uid)
+                db.set_system_config(CONFIG_KEY, json.dumps(dict(version=1, active_id='', profiles={}, routes={})))
             backup = db.export_new_save(path)
         finally:
             db.close()

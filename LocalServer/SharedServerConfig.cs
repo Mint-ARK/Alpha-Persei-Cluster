@@ -44,11 +44,16 @@ internal static class SharedServerConfig
         try
         {
             using var stateResponse = await http.GetAsync("http://127.0.0.1/api/gm/system/resource_storage");
-            stateResponse.EnsureSuccessStatusCode();
-            state = JsonNode.Parse(await stateResponse.Content.ReadAsStringAsync())!.AsObject();
+            if (stateResponse.IsSuccessStatusCode)
+            {
+                state = JsonNode.Parse(await stateResponse.Content.ReadAsStringAsync())!.AsObject();
+            }
+            else if (running)
+            {
+                stateResponse.EnsureSuccessStatusCode();
+            }
         }
-        catch (HttpRequestException error) when (!running && error.StatusCode is null
-            && error.InnerException is SocketException socket && socket.SocketErrorCode == SocketError.ConnectionRefused) { }
+        catch when (!running) { }
         if (state != null)
         {
             running = true; // Also catches source servers not started by this shell.

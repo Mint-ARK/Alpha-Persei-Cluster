@@ -145,11 +145,11 @@ class AdminCatExploreService:
                 break
         return level, rem
 
-    def get_or_create_explore_data(self, ctx_or_db, uid: int) -> dict:
+    def get_or_create_explore_data(self, ctx_or_db, uid: int, *, now_ts=None) -> dict:
         """获取或初始化玩家探索数据，支持跨周周期自愈与跨天累计。"""
         db = self._resolve_db(ctx_or_db)
         data = db.get_admin_cat_explore_data(uid)
-        now = int(time.time())
+        now = int(time.time() if now_ts is None else now_ts)
 
         # 和全局周期消费者共用周一05:00边界。倍率天数由成功领奖消耗。
         mon_0500 = get_weekly_mon_5am_ts(now)
@@ -186,10 +186,10 @@ class AdminCatExploreService:
 
         return data
 
-    def generate_sc_67001_dict(self, ctx_or_db, uid: int) -> dict:
+    def generate_sc_67001_dict(self, ctx_or_db, uid: int, *, now_ts=None) -> dict:
         """组装完整的 sc_67001 下行协议字典。"""
         db = self._resolve_db(ctx_or_db)
-        data = self.get_or_create_explore_data(db, uid)
+        data = self.get_or_create_explore_data(db, uid, now_ts=now_ts)
         cats = db.get_admin_cat_list(uid)
         queues = db.get_admin_cat_queues(uid)
 

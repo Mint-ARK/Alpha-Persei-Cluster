@@ -5,11 +5,8 @@ import summer_board_service as board
 from hodur_service import require
 
 
-def history(db,uid,state=None):
-    if state is None:_,state=board.read(db,uid)
-    # Other HistoryData keys were originally sent as a static login payload.
-    # Keep those keys while replacing every chess condition from durable facts.
-    records={}
+def _recorded_history(db):
+    records = {}
     for row in db.query('SELECT payload,payload_json FROM login_push WHERE cmd=51001 ORDER BY seq'):
         try:data=json.loads(row['payload_json'] or '{}')
         except (ValueError,TypeError):continue
@@ -19,8 +16,25 @@ def history(db,uid,state=None):
             try:data=decode(raw,'sc_51001') or {}
             except Exception:data={}
         for item in data.get('data_list',[]):records[item['id']]=int(item['data'])
-    for row in db.query("SELECT key_id,data FROM history_cmd WHERE uid=? AND kind='history'",(uid,)):
-        if str(row['key_id']).isdigit() and str(row['data']).isdigit():records[int(row['key_id'])]=int(row['data'])
+    return records
+
+
+def history(db, uid, state=None, *, allow_recorded_fallback=True):
+    if state is None:
+        _, state = board.read(db, uid)
+    records = _recorded_history(db) if allow_recorded_fallback else {}
+    for row in db.query("SELECT key_id,data FROM history_cmd WHERE uid=? AND kind='history'", (uid,)):
+        try:
+            key = int(row['key_id'])
+            value = row['data']
+            if isinstance(value, str) and value.lstrip().startswith('{'):
+                value = json.loads(value).get('data')
+            if isinstance(value, str):
+                value = int(value)
+        except (ValueError, TypeError, RecursionError):
+            continue
+        if 0 < key <= 0xffffffff and type(value) is int and 0 <= value <= 0xffffffffffffffff:
+            records[key] = value
     for cid,cfg in board.CFG['conditions'].items():records[int(cid)]=int(all(s in state['completed'] for s in cfg['params']))
     return dict(data_list=[dict(id=i,data=d) for i,d in sorted(records.items())])
 

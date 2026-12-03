@@ -1567,7 +1567,7 @@ class HeroService:
         db = getattr(ctx, "db", self.db)
         hid = int(hero_id)
         sid = int(skin_id)
-        hrow = db.query("SELECT id, unlock, battle_using_skin FROM hero WHERE uid=? AND id=?", (uid, hid))
+        hrow = db.query("SELECT id, unlock, using_skin, battle_using_skin FROM hero WHERE uid=? AND id=?", (uid, hid))
         if not hrow or not hrow[0]["unlock"]:
             raise OperationError(406, f"英雄 {hid} 未解锁")
 
@@ -1583,6 +1583,9 @@ class HeroService:
         # 核心分立：只更新 using_skin，保持 battle_using_skin 绝对独立！
         db.execute("UPDATE hero SET using_skin=?, update_ts=? WHERE uid=? AND id=?",
                    (sid, int(time.time()), uid, hid))
+        if sid != int(hrow[0].get("using_skin") or 0):
+            event_bus.bus.emit(event_bus.Events.PROFILE_UPDATE, ctx, uid, kind="hero_skin",
+                               value={"hero_id": hid, "skin_id": sid})
 
         # 若该角色正是当前大厅看板娘，联动刷新看板娘穿戴形态
         try:

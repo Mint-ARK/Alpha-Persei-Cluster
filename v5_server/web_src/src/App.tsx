@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, type ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
+  Award,
   Bot,
   Boxes,
   Database,
@@ -10,14 +11,19 @@ import {
   Lock,
   ShieldCheck,
   Mail,
+  Monitor,
   Moon,
+  Play,
+  Radio,
   RefreshCw,
   Settings,
   ShoppingBag,
   Sliders,
   Sparkles,
+  Square,
   Sun,
   Swords,
+  Terminal,
   Trophy,
   Users,
   Wrench,
@@ -25,12 +31,18 @@ import {
 import { Avatar, Button, Card, Chip, Input, Label, ListBox, SearchField, Select, Separator, Tabs, TextField } from '@heroui/react'
 import { IconBadge, StatusDot } from './components/kit'
 import { ThemeProvider, useTheme } from './lib/theme'
+import { SkinProvider, useSkin } from './lib/skin'
+import { SkinBackdrop } from './components/SkinBackdrop'
+import { DesktopHostProvider, useDesktopHost } from './lib/desktopHost'
 import AccountsPanel from './panels/Accounts'
 import AgreementPanel from './panels/Agreement'
 import AIChatPanel from './panels/AIChat'
+import BattlePassPanel from './panels/BattlePass'
 import GachaPanel from './panels/Gacha'
 import HeroesPanel from './panels/Heroes'
+import HostTerminalPanel from './panels/HostTerminal'
 import InventoryPanel from './panels/Inventory'
+import LoginCapturePanel from './panels/LoginCapture'
 import MailPanel from './panels/Mail'
 import OverviewPanel from './panels/Overview'
 import SettingsPanel from './panels/Settings'
@@ -40,9 +52,11 @@ import ResourcesPanel from './panels/Resources'
 import LaunchSettings from './panels/LaunchSettings'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import AdminLockScreen from './components/AdminLockScreen'
+import { ConfirmDialogHost } from './components/ConfirmDialog'
+import { ToastViewport } from './lib/toast'
 
 import { ServerProvider, useServer } from './lib/serverContext'
-import { getStoredApiBase, setStoredApiBase } from './lib/api'
+import { fetchAIChatActivity, getStoredApiBase, setStoredApiBase } from './lib/api'
 
 type NavItem = {
   id: string
@@ -52,30 +66,51 @@ type NavItem = {
   /** 该项是新分组的起点，渲染一条分隔线 */
   groupStart?: boolean
   badge?: string
+  /** 仅桌面宿主模式显示 */
+  desktopOnly?: boolean
+  /** 服务离线时仍可独立操作 */
+  worksOffline?: boolean
 }
 
 const NAV: NavItem[] = [
-  { id: 'overview', label: '状态总览', icon: LayoutDashboard, Panel: OverviewPanel },
+  { id: 'overview', label: '状态总览', icon: LayoutDashboard, Panel: OverviewPanel, worksOffline: true },
+  { id: 'terminal', label: '运行日志', icon: Terminal, Panel: HostTerminalPanel, desktopOnly: true, worksOffline: true },
   { id: 'resources', label: '资源分发', icon: Boxes, Panel: ResourcesPanel },
   { id: 'launch', label: '启动配置', icon: Settings, Panel: LaunchSettings },
   { id: 'accounts', label: '账号数据', icon: Users, Panel: AccountsPanel },
-  { id: 'saves', label: '存档管理', icon: Database, Panel: SavesPanel, badge: 'NEW' },
+  { id: 'saves', label: '存档管理', icon: Database, Panel: SavesPanel },
+  { id: 'capture', label: '官服转档', icon: Radio, Panel: LoginCapturePanel, desktopOnly: true, worksOffline: true },
   { id: 'heroes', label: '角色状态', icon: Swords, Panel: HeroesPanel },
   { id: 'inventory', label: '资源背包', icon: Boxes, Panel: InventoryPanel },
-  { id: 'mail', label: '邮件系统', icon: Mail, Panel: MailPanel, badge: '1' },
+  { id: 'mail', label: '邮件系统', icon: Mail, Panel: MailPanel },
   { id: 'gacha', label: '卡池管理', icon: Sliders, Panel: GachaPanel },
   { id: 'shop', label: '商店系统', icon: ShoppingBag, Panel: ShopPanel },
-  { id: 'aichat', label: 'AI修正者聊天', icon: Bot, Panel: AIChatPanel, badge: 'NEW' },
-  { id: 'settings', label: '其他设置', icon: Settings, Panel: SettingsPanel, groupStart: true },
-  { id: 'agreement', label: '关于', icon: Info, Panel: AgreementPanel },
+  { id: 'battlepass', label: '战令信息', icon: Award, Panel: BattlePassPanel },
+  { id: 'aichat', label: 'AI修正者聊天', icon: Bot, Panel: AIChatPanel },
+  { id: 'settings', label: '设置', icon: Settings, Panel: SettingsPanel, groupStart: true, worksOffline: true },
+  { id: 'agreement', label: '关于', icon: Info, Panel: AgreementPanel, worksOffline: true },
 ]
+
+function readMailDraftCount(): number {
+  if (typeof window === 'undefined') return 0
+  try {
+    const raw = window.localStorage.getItem('gm_mail_draft_attachments')
+    if (!raw) return 0
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.length : 0
+  } catch {
+    return 0
+  }
+}
 
 interface TopBarProps {
   onSelectTab?: (key: string) => void
 }
 
 function TopBar({ onSelectTab }: TopBarProps) {
-  const { resolved, setMode } = useTheme()
+  const { mode, resolved, setMode } = useTheme()
+  const { isDesktopHost, hostState, startServer, stopServer } = useDesktopHost()
+  const [quickBusy, setQuickBusy] = useState(false)
   const {
     activeUid,
     setActiveUid,
@@ -103,6 +138,19 @@ function TopBar({ onSelectTab }: TopBarProps) {
         keywords: ['总览', '状态', '概览', '链路', '端口', '日志', '指标', '签到', 'overview'],
         icon: LayoutDashboard,
       },
+      ...(isDesktopHost
+        ? [
+            {
+              id: 'terminal',
+              title: '运行日志',
+              desc: '桌面宿主捕获的 Python stdout/stderr 实时控制台终端流',
+              category: '桌面宿主',
+              tabId: 'terminal',
+              keywords: ['运行日志', '终端', 'stdout', 'stderr', '报错', 'logs', 'terminal'],
+              icon: Terminal,
+            },
+          ]
+        : []),
       {
         id: 'resources', title: '资源分发', desc: 'PC、Android、iPhone清单分发、安装包兼容副本与资源更新',
         category: '导航', tabId: 'resources', keywords: ['资源分发', 'iOS', 'iPhone', '清单', '307', '308', '331', '版本', '更新'], icon: Boxes,
@@ -166,6 +214,15 @@ function TopBar({ onSelectTab }: TopBarProps) {
         icon: ShoppingBag,
       },
       {
+        id: 'battlepass',
+        title: '战令信息',
+        desc: '检视与重设大月卡战令档位、月卡权益、首充双倍、新手福利与累充记录',
+        category: '导航',
+        tabId: 'battlepass',
+        keywords: ['战令', '大月卡', '首充', '充值', '双倍', '累充', '新手福利', '月卡', 'recharge', 'battlepass'],
+        icon: Award,
+      },
+      {
         id: 'aichat',
         title: 'AI修正者聊天',
         desc: 'AI 修正者智能体对话、原装人设调谐、多模型装配、节日与生日邮件自动派发',
@@ -176,20 +233,20 @@ function TopBar({ onSelectTab }: TopBarProps) {
       },
       {
         id: 'settings',
-        title: '其他设置',
-        desc: '控制台基础设置、存档备份、服务热重载、战令与充值重置、功勋册、IDE 工具集',
+        title: '设置',
+        desc: '宿主环境、界面皮肤与本地壁纸工作室、白昼/暗夜模式、基础偏好与选择性数据库备份',
         category: '导航',
         tabId: 'settings',
-        keywords: ['设置', '配置', '运维', '备份', '热更', '热重载', 'settings', 'config'],
+        keywords: ['设置', '皮肤', '主题', '壁纸', '毛玻璃', '圆角', '强调色', '宿主', '环境', '证书', 'hosts', '配置', '备份', 'settings', 'skin', 'theme'],
         icon: Settings,
       },
       {
         id: 'agreement',
         title: '关于',
-        desc: '本项目的少量功能描述、可能的故障排障 FAQ、权限原理、数据隐私与个人声明',
+        desc: '故障排障 FAQ、权限原理、数据隐私、个人声明、关于组件与模型/IDE 功勋册',
         category: '导航',
         tabId: 'agreement',
-        keywords: ['关于', '客服', '权限', '协议', '隐私', '安全', 'faq', '排障', '端口', '管理员', '免责', '声明', 'agreement', 'about'],
+        keywords: ['关于', '客服', '权限', '协议', '隐私', '安全', 'faq', '排障', '功勋册', 'agreement', 'about'],
         icon: Info,
       },
       {
@@ -197,7 +254,7 @@ function TopBar({ onSelectTab }: TopBarProps) {
         title: '战令与充值状态管理',
         desc: '检视与重设大月卡战令档位、首充双倍、新手福利与累充记录',
         category: '快捷操作',
-        tabId: 'settings',
+        tabId: 'battlepass',
         keywords: ['战令', '大月卡', '首充', '充值', '双倍', '累充', '新手福利', 'recharge', 'battlepass'],
         icon: Sparkles,
       },
@@ -212,8 +269,8 @@ function TopBar({ onSelectTab }: TopBarProps) {
       },
       {
         id: 'action-backup',
-        title: '备份当前存档',
-        desc: '为面板当前选择的存档生成带精确时间戳的备份',
+        title: '选择性数据库备份',
+        desc: '勾选需要备份的数据库并选定目标目录（自动创建 backup 子文件夹）',
         category: '快捷操作',
         tabId: 'settings',
         keywords: ['备份', '数据库备份', 'backup', 'db', '快照'],
@@ -224,7 +281,7 @@ function TopBar({ onSelectTab }: TopBarProps) {
         title: '项目构建功勋册',
         desc: '检视参与项目研发的 25 款顶尖大模型出力指数与实战任务记录',
         category: '功勋谱',
-        tabId: 'settings',
+        tabId: 'agreement',
         keywords: ['功勋册', '模型榜', '大模型', '排名', 'Gemini', 'DeepSeek', 'Claude', 'hall of fame'],
         icon: Trophy,
       },
@@ -233,12 +290,12 @@ function TopBar({ onSelectTab }: TopBarProps) {
         title: '参与构建的 IDE 与工程工具链',
         desc: '检视 IDA Pro、WinDBG、AssetStudio、Unity 及 20 款工程工具环境',
         category: '功勋谱',
-        tabId: 'settings',
+        tabId: 'agreement',
         keywords: ['ide', '工具', 'ida', 'windbg', 'x64dbg', 'assetstudio', 'antigravity', 'vscode'],
         icon: Wrench,
       },
     ]
-  }, [])
+  }, [isDesktopHost])
 
   // 动态搜索过滤逻辑
   const searchResults = useMemo(() => {
@@ -296,20 +353,20 @@ function TopBar({ onSelectTab }: TopBarProps) {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-separator bg-background/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+    <header className="sticky top-0 z-40 border-b border-separator bg-surface/82 backdrop-blur-xl transition-colors">
+      <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-2 px-3 sm:gap-3 sm:px-6 overflow-hidden">
+        <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-2.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-2xl bg-foreground text-background">
             <Hexagon className="size-4" strokeWidth={2.5} />
           </span>
-          <span className="truncate text-sm font-semibold tracking-tight">{consoleName}</span>
+          <span className="hidden max-w-36 truncate text-sm font-semibold tracking-tight sm:inline">{consoleName}</span>
         </div>
 
-        <Chip size="sm" variant="soft" color="accent">
+        <Chip size="sm" variant="soft" color="accent" className="hidden md:inline-flex shrink-0">
           <Chip.Label>当前 UID: {activeUid}</Chip.Label>
         </Chip>
 
-        <Select aria-label="当前管理存档" className="min-w-0 w-56 shrink-0 md:w-72 xl:w-80" selectedKey={selectedSave || null}
+        <Select aria-label="当前管理存档" className="min-w-0 flex-1 max-w-[190px] sm:max-w-none sm:flex-none sm:w-56 md:w-64 xl:w-80" selectedKey={selectedSave || null}
           isDisabled={saveCatalogLoading || saves.length === 0}
           placeholder={saveCatalogLoading ? '读取存档…' : saveCatalogError ? '存档加载失败' : '暂无存档'}
           onSelectionChange={key => { if (key !== null) selectSave(String(key)) }}>
@@ -325,7 +382,7 @@ function TopBar({ onSelectTab }: TopBarProps) {
           size="sm"
           variant="soft"
           color={resVersionInfo?.current_version !== '229' ? 'accent' : 'default'}
-          className="cursor-pointer select-none transition-all hover:opacity-85"
+          className="hidden lg:inline-flex shrink-0 cursor-pointer select-none transition-all hover:opacity-85"
           title={`缺少渠道信息时的默认业务版本；游戏连接按渠道原生BASE独立判定 (Build ${resVersionInfo?.current_version || '229'})`}
           onClick={() => {
             const list = resVersionInfo?.supported_versions || ['229', '311', '321']
@@ -340,7 +397,7 @@ function TopBar({ onSelectTab }: TopBarProps) {
           </Chip.Label>
         </Chip>
 
-        <div className="ms-auto flex items-center gap-2">
+        <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
           {/* 全局搜索功能中枢 (已接通跨面板快速导航与指令检索) */}
           <div ref={searchContainerRef} className="relative hidden w-[260px] xl:block">
             <SearchField
@@ -409,16 +466,75 @@ function TopBar({ onSelectTab }: TopBarProps) {
             )}
           </div>
 
-          {/* 浅色/深色主题切换 */}
-          <Button
-            aria-label={resolved === 'dark' ? '切换到浅色主题' : '切换到深色主题'}
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            onPress={() => setMode(resolved === 'dark' ? 'light' : 'dark')}
+          {/* 桌面宿主快捷启停按钮 */}
+          {isDesktopHost && hostState && (
+            <Button
+              size="sm"
+              variant={hostState.serverRunning ? 'secondary' : 'primary'}
+              className="h-8 gap-1.5 text-xs font-medium"
+              isDisabled={quickBusy || hostState.serverStarting}
+              onPress={async () => {
+                setQuickBusy(true)
+                try {
+                  if (hostState.serverRunning) await stopServer()
+                  else await startServer()
+                } finally {
+                  setQuickBusy(false)
+                }
+              }}
+            >
+              <StatusDot
+                tone={hostState.serverRunning ? 'success' : hostState.serverStarting ? 'accent' : 'default'}
+                pulse={hostState.serverRunning || hostState.serverStarting}
+              />
+              {hostState.serverRunning ? (
+                <>
+                  <Square className="size-3 fill-current text-danger" />
+                  <span className="hidden sm:inline">停止服务</span>
+                </>
+              ) : (
+                <>
+                  <Play className="size-3 fill-current" />
+                  <span className="hidden sm:inline">
+                    {hostState.serverStarting || quickBusy ? '启动中…' : '启动服务'}
+                  </span>
+                </>
+              )}
+            </Button>
+          )}
+
+          {/* 白天 / 暗夜 / 跟随系统 三态主题切换 */}
+          <div
+            title={
+              mode === 'system'
+                ? `外观：跟随系统（当前${resolved === 'dark' ? '暗夜' : '白昼'}）· 点击切换`
+                : mode === 'light'
+                  ? '外观：白昼浅色 · 点击切换'
+                  : '外观：暗夜深色 · 点击切换'
+            }
           >
-            {resolved === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </Button>
+            <Button
+              aria-label={
+                mode === 'system'
+                  ? `外观：跟随系统（当前${resolved === 'dark' ? '暗夜' : '白昼'}），点击切为白昼`
+                  : mode === 'light'
+                    ? '外观：白昼浅色，点击切为暗夜深色'
+                    : '外观：暗夜深色，点击切为跟随系统'
+              }
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              onPress={() => setMode(mode === 'system' ? 'light' : mode === 'light' ? 'dark' : 'system')}
+            >
+              {mode === 'system' ? (
+                <Monitor className="size-4 text-accent" />
+              ) : mode === 'dark' ? (
+                <Moon className="size-4" />
+              ) : (
+                <Sun className="size-4" />
+              )}
+            </Button>
+          </div>
 
           {/* 会话安全锁定 / 退出登录 */}
           {authEnabled && (
@@ -454,58 +570,147 @@ function TopBar({ onSelectTab }: TopBarProps) {
 }
 
 function Sidebar() {
-  const { isOnline, status, managedSave, resVersionInfo, saveCatalogLoading } = useServer()
-  const workspaceName = managedSave?.name || (saveCatalogLoading ? '读取存档…' : '尚未选择存档')
+  const { isOnline, status, managedSave, resVersionInfo, saveCatalogLoading, activeUid, selectedSave } = useServer()
+  const { isDesktopHost, hostState } = useDesktopHost()
+  const [mailDraftCount, setMailDraftCount] = useState(readMailDraftCount)
+  const [aiProactiveUnread, setAiProactiveUnread] = useState(0)
+
+  useEffect(() => {
+    const refresh = () => setMailDraftCount(readMailDraftCount())
+    window.addEventListener('mail-draft-updated', refresh)
+    window.addEventListener('mail-badge-updated', refresh)
+    window.addEventListener('storage', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener('mail-draft-updated', refresh)
+      window.removeEventListener('mail-badge-updated', refresh)
+      window.removeEventListener('storage', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+
+  useEffect(() => {
+    setAiProactiveUnread(0)
+    if (!isOnline || (isDesktopHost && !hostState?.serverRunning) || !activeUid) {
+      return
+    }
+    let cancelled = false
+    const reqUid = activeUid
+    const reqSave = selectedSave
+
+    const refreshActivity = async () => {
+      try {
+        const res = await fetchAIChatActivity(reqUid)
+        if (cancelled) return
+        if (res.code === 0 && res.data && typeof res.data.proactive_unread === 'number') {
+          setAiProactiveUnread(Math.max(0, res.data.proactive_unread))
+        }
+      } catch {
+        // 离线或尚未切换内核时不干扰全局导航
+      }
+    }
+
+    const onActivityUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ proactive_unread?: number; uid?: number; save?: string }>).detail
+      if (detail && typeof detail.proactive_unread === 'number') {
+        if ((detail.uid === undefined || detail.uid === reqUid) && (detail.save === undefined || detail.save === reqSave)) {
+          setAiProactiveUnread(Math.max(0, detail.proactive_unread))
+          return
+        }
+      }
+      void refreshActivity()
+    }
+
+    void refreshActivity()
+    const timer = window.setInterval(() => {
+      void refreshActivity()
+    }, 10000)
+    const onFocus = () => void refreshActivity()
+    window.addEventListener('aichat-activity-updated', onActivityUpdated)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('aichat-activity-updated', onActivityUpdated)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [isOnline, isDesktopHost, hostState?.serverRunning, activeUid, selectedSave])
+
+  const visibleNav = useMemo(
+    () => NAV.filter((item) => !item.desktopOnly || isDesktopHost),
+    [isDesktopHost],
+  )
+  const daemonRunning = isDesktopHost ? Boolean(hostState?.serverRunning) : isOnline
+  const workspaceName = managedSave?.name || (saveCatalogLoading ? '读取存档…' : daemonRunning ? '尚未选择存档' : '本地桌面宿主')
 
   return (
     <aside className="sticky top-[4.5rem] flex w-[60px] shrink-0 flex-col gap-3 md:w-[232px]">
-      <div className="flex items-center gap-2.5 rounded-2xl bg-surface p-2.5 shadow-surface md:p-3">
-        <IconBadge icon={Hexagon} tone={isOnline ? 'accent' : 'default'} size="sm" />
+      <div data-skin-surface="true" className="flex items-center gap-2.5 rounded-2xl bg-surface p-2.5 shadow-surface md:p-3">
+        <IconBadge icon={Hexagon} tone={daemonRunning ? 'accent' : 'default'} size="sm" />
         <div className="hidden min-w-0 flex-1 md:block">
           <div className="truncate text-[13px] font-semibold" title={workspaceName}>
             {workspaceName}
           </div>
           <div className="truncate font-mono text-[11px] text-muted">
-            {resVersionInfo?.current_version ? `Build ${resVersionInfo.current_version} · 存档工作区` : '存档工作区'}
+            {resVersionInfo?.current_version
+              ? `Build ${resVersionInfo.current_version} · 存档工作区`
+              : hostState?.config.clientBuild
+                ? `Build ${hostState.config.clientBuild} · 客户端已识别`
+                : '存档工作区'}
           </div>
         </div>
       </div>
 
       <Tabs.ListContainer className="w-full">
         <Tabs.List aria-label="控制面板导航" className="w-full gap-0.5 p-1.5">
-          {NAV.map((item) => (
-            <Tabs.Tab
-              key={item.id}
-              id={item.id}
-              className="h-9 w-full min-w-0 justify-center gap-2.5 px-2 text-start md:justify-start md:px-3"
-            >
-              {item.groupStart && <Tabs.Separator />}
-              <Tabs.Indicator />
-              <item.icon className="size-4 shrink-0" strokeWidth={2} />
-              <span className="hidden min-w-0 flex-1 truncate md:block">{item.label}</span>
-              {item.badge && (
-                <span className="hidden shrink-0 rounded-full bg-danger px-1.5 py-px text-[10px] leading-4 font-medium tabular-nums text-danger-foreground md:block">
-                  {item.badge}
-                </span>
-              )}
-            </Tabs.Tab>
-          ))}
+          {visibleNav.map((item) => {
+            const dynamicBadge =
+              item.id === 'capture' && hostState?.capture?.running
+                ? '采集中'
+                : item.id === 'mail' && mailDraftCount > 0
+                  ? String(mailDraftCount)
+                  : item.id === 'aichat' && aiProactiveUnread > 0
+                    ? String(aiProactiveUnread)
+                    : item.badge
+            return (
+              <Tabs.Tab
+                key={item.id}
+                id={item.id}
+                className="h-9 w-full min-w-0 justify-center gap-2.5 px-2 text-start md:justify-start md:px-3"
+              >
+                {item.groupStart && <Tabs.Separator />}
+                <Tabs.Indicator />
+                <item.icon className="size-4 shrink-0" strokeWidth={2} />
+                <span className="hidden min-w-0 flex-1 truncate md:block">{item.label}</span>
+                {dynamicBadge && (
+                  <span
+                    data-testid={item.id === 'aichat' ? 'nav-aichat-badge' : undefined}
+                    className="hidden shrink-0 rounded-full bg-danger px-1.5 py-px text-[10px] leading-4 font-medium tabular-nums text-danger-foreground md:block"
+                  >
+                    {dynamicBadge}
+                  </span>
+                )}
+              </Tabs.Tab>
+            )
+          })}
         </Tabs.List>
       </Tabs.ListContainer>
 
-      <div className="hidden rounded-2xl bg-surface p-3.5 shadow-surface md:block">
+      <div data-skin-surface="true" className="hidden rounded-2xl bg-surface p-3.5 shadow-surface md:block">
         <div className="flex items-center gap-2">
-          <StatusDot tone={isOnline ? 'success' : 'warning'} pulse={isOnline} />
-          <span className="text-xs font-medium">{isOnline ? '服务运行中' : '未连接服务'}</span>
+          <StatusDot tone={daemonRunning ? 'success' : 'warning'} pulse={daemonRunning} />
+          <span className="text-xs font-medium">
+            {daemonRunning ? (isOnline ? '服务运行中' : '进程启动中…') : isDesktopHost ? '守护进程待命' : '未连接服务'}
+          </span>
         </div>
         <dl className="mt-2.5 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <dt className="text-xs text-muted">版本</dt>
-            <dd className="font-mono text-xs tabular-nums">{status?.version || (isOnline ? 'v5.2.1' : '—')}</dd>
+            <dd className="font-mono text-xs tabular-nums">{isOnline ? (status?.version ?? '未登记') : '—'}</dd>
           </div>
           <div className="flex items-center justify-between gap-2">
             <dt className="text-xs text-muted">在线玩家</dt>
-            <dd className="text-xs tabular-nums">{isOnline ? (status?.online_users ?? 1) : 0}</dd>
+            <dd className="text-xs tabular-nums">{isOnline ? (status?.online_users ?? '—') : 0}</dd>
           </div>
           <div className="flex items-center justify-between gap-2">
             <dt className="text-xs text-muted">运行时长</dt>
@@ -525,6 +730,10 @@ function Sidebar() {
 }
 
 function Console() {
+  const { skin, wallpaperUrl } = useSkin()
+  const { isDesktopHost, hostState, startServer } = useDesktopHost()
+  const hasVisibleBackdrop =
+    skin.backdropType !== 'none' && (skin.backdropType !== 'wallpaper' || Boolean(wallpaperUrl))
   const {
     selectedSave,
     saves,
@@ -536,6 +745,8 @@ function Console() {
     isAuthenticated,
     authLoading,
   } = useServer()
+
+  const [startingFromStandby, setStartingFromStandby] = useState(false)
 
   const [connectionBase, setConnectionBase] = useState(getStoredApiBase)
   const isStandaloneAgreement =
@@ -588,13 +799,21 @@ function Console() {
   }
 
   if (authEnabled && !isAuthenticated) {
-    return <AdminLockScreen />
+    return (
+      <div className="relative min-h-screen bg-background text-foreground">
+        <SkinBackdrop />
+        <div className="relative z-10">
+          <AdminLockScreen />
+        </div>
+      </div>
+    )
   }
 
   if (isStandaloneAgreement) {
     return (
-      <div className="min-h-screen bg-background text-foreground flex flex-col items-center px-4 py-8 sm:px-6">
-        <div className="w-full max-w-[960px]">
+      <div className="relative min-h-screen bg-background text-foreground flex flex-col items-center px-4 py-8 sm:px-6">
+        <SkinBackdrop />
+        <div className="relative z-10 w-full max-w-[960px]">
           <ErrorBoundary fallbackTitle="关于面板异常">
             <AgreementPanel standalone />
           </ErrorBoundary>
@@ -604,7 +823,9 @@ function Console() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className={`relative min-h-screen text-foreground ${hasVisibleBackdrop ? 'bg-background/35' : 'bg-background'}`}>
+      <SkinBackdrop />
+      <div className="relative z-10">
       <TopBar onSelectTab={selectTab} />
 
       <div className="mx-auto w-full max-w-[1600px] px-4 pt-6 pb-16 sm:px-6">
@@ -617,32 +838,82 @@ function Console() {
           <Sidebar />
 
           <div key={selectedSave} className="min-w-0 flex-1 ps-4 sm:ps-6 lg:ps-8">
-            {saveCatalogLoading && !saveCatalogLoaded && <p role="status" className="text-sm text-muted">正在读取存档列表…</p>}
-            {saveCatalogError && <Card className="mb-5 space-y-4 p-5">
+            {(!isDesktopHost || hostState?.serverRunning) && saveCatalogLoading && !saveCatalogLoaded && (
+              <p role="status" className="mb-4 text-sm text-muted">正在读取存档列表…</p>
+            )}
+            {(!isDesktopHost || hostState?.serverRunning) && saveCatalogError && <Card className="mb-5 space-y-4 p-5">
               <div role="alert"><h2 className="font-semibold">无法读取存档列表</h2><p className="mt-1 text-sm text-muted">{saveCatalogError}</p></div>
               <div className="flex flex-wrap items-end gap-3">
-                <TextField className="min-w-56 flex-1" value={connectionBase} onChange={setConnectionBase}>
+                {!isDesktopHost && <TextField className="min-w-56 flex-1" value={connectionBase} onChange={setConnectionBase}>
                   <Label>服务地址</Label><Input placeholder="留空使用当前网页所在服务" />
-                </TextField>
+                </TextField>}
                 <Button isDisabled={saveCatalogLoading} onPress={() => {
-                  if (connectionBase !== getStoredApiBase()) setStoredApiBase(connectionBase)
+                  if (!isDesktopHost && connectionBase !== getStoredApiBase()) setStoredApiBase(connectionBase)
                   else void refreshSaves().catch(() => undefined)
                 }}>{saveCatalogLoading ? '读取中…' : '重新连接'}</Button>
               </div>
             </Card>}
-            {saveCatalogLoaded && !saves.length && !saveCatalogError && tab !== 'saves' && <Card className="space-y-3 p-5">
+            {saveCatalogLoaded && !saves.length && !saveCatalogError && tab !== 'saves' && (!isDesktopHost || hostState?.serverRunning) && <Card className="space-y-3 p-5">
               <h2 className="font-semibold">尚无可管理的存档</h2><p className="text-sm text-muted">可以在存档管理页配置并生成第一个存档。</p>
               <Button onPress={() => selectTab('saves')}>生成新存档</Button>
             </Card>}
-            {saveCatalogLoaded && NAV.filter(item => saves.some(save => save.filename === selectedSave) || item.id === 'saves').map(({ id, Panel, label }) => (
-              <Tabs.Panel key={id} id={id} className="ms-0 w-full p-0">
-                <ErrorBoundary fallbackTitle={`${label}面板组件异常`}>
-                  <Panel />
-                </ErrorBoundary>
-              </Tabs.Panel>
-            ))}
+            {NAV.filter((item) => {
+              if (item.desktopOnly && !isDesktopHost) return false
+              if (item.worksOffline) return true
+              if (isDesktopHost && !hostState?.serverRunning) return item.id === tab
+              return saveCatalogLoaded && (saves.some(save => save.filename === selectedSave) || item.id === 'saves')
+            }).map(({ id, Panel, label, worksOffline }) => {
+              const showStandby = isDesktopHost && !hostState?.serverRunning && !worksOffline
+              return (
+                <Tabs.Panel key={id} id={id} className="ms-0 w-full p-0">
+                  {showStandby ? (
+                    <Card className="p-8 flex flex-col items-center justify-center text-center space-y-4 max-w-xl mx-auto mt-8">
+                      <IconBadge icon={Hexagon} tone="accent" />
+                      <div className="space-y-1.5">
+                        <h2 className="text-base font-semibold text-foreground">
+                          「{label}」需要连接本地服务端
+                        </h2>
+                        <p className="text-xs leading-5 text-muted">
+                          当前本地 Python 服务端尚未启动。启动后将自动接入数据库并加载此功能面板。
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          className="gap-1.5"
+                          isDisabled={startingFromStandby || Boolean(hostState?.serverStarting)}
+                          onPress={async () => {
+                            setStartingFromStandby(true)
+                            try {
+                              await startServer()
+                            } finally {
+                              setStartingFromStandby(false)
+                            }
+                          }}
+                        >
+                          <Play className="size-3.5 fill-current" />
+                          {startingFromStandby || hostState?.serverStarting ? '正在启动服务端…' : '立即初始化并启动服务端'}
+                        </Button>
+                        <Button size="sm" variant="secondary" onPress={() => selectTab('settings')}>
+                          前往设置
+                        </Button>
+                        <Button size="sm" variant="ghost" onPress={() => selectTab('terminal')}>
+                          查看运行日志
+                        </Button>
+                      </div>
+                    </Card>
+                  ) : (
+                    <ErrorBoundary fallbackTitle={`${label}面板组件异常`}>
+                      <Panel />
+                    </ErrorBoundary>
+                  )}
+                </Tabs.Panel>
+              )
+            })}
           </div>
         </Tabs>
+      </div>
       </div>
     </div>
   )
@@ -651,9 +922,15 @@ function Console() {
 export default function App() {
   return (
     <ThemeProvider>
-      <ServerProvider>
-        <Console />
-      </ServerProvider>
+      <SkinProvider>
+        <DesktopHostProvider>
+          <ServerProvider>
+            <Console />
+            <ConfirmDialogHost />
+            <ToastViewport />
+          </ServerProvider>
+        </DesktopHostProvider>
+      </SkinProvider>
     </ThemeProvider>
   )
 }

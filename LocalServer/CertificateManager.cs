@@ -80,10 +80,70 @@ public static class CertificateManager
 
     public static async Task<CertificateStatus> InspectAsync(string python, string directory)
     {
-        CertificateCommand command = await RunGeneratorAsync(python, directory, "--check", "--json");
-        var files = JsonSerializer.Deserialize<CertificateFilesStatus>(command.Output)
-            ?? throw new InvalidOperationException($"无法读取证书检查结果：{command.Error}");
-        return EvaluateWindowsTrust(directory, files);
+        try
+        {
+            CertificateCommand command = await RunGeneratorAsync(python, directory, "--check", "--json");
+            if (command.ExitCode == 0 && !string.IsNullOrWhiteSpace(command.Output))
+            {
+                var files = JsonSerializer.Deserialize<CertificateFilesStatus>(command.Output);
+                if (files != null) return EvaluateWindowsTrust(directory, files);
+            }
+        }
+        catch
+        {
+            // 若未安装 Python 或 gen_cert.py 执行受阻，回退纯 C# 证书检查（不依赖 Python）
+        }
+        return EvaluateWindowsTrust(directory, InspectFilesWithoutPython(directory));
+    }
+
+    public static CertificateFilesStatus InspectFilesWithoutPython(string directory)
+    {
+        var files = new CertificateFilesStatus();
+        try
+        {
+            string rootPath = Path.Combine(directory, "sdk_ca.crt");
+            string rootKeyPath = Path.Combine(directory, "sdk_ca.key");
+            if (!File.Exists(rootPath) || !File.Exists(rootKeyPath))
+            {
+                files.RequiresRootReplacement = true;
+                files.Issues.Add("未找到本地根证书文件 sdk_ca.crt 或 sdk_ca.key。");
+                return files;
+            }
+            using var root = X509CertificateLoader.LoadCertificateFromFile(rootPath);
+            files.RootThumbprint = root.Thumbprint;
+            files.RootNotAfter = root.NotAfter.ToString("O");
+            files.RootUsable = root.NotBefore <= DateTime.Now && root.NotAfter > DateTime.Now.AddDays(30);
+            if (!files.RootUsable)
+            {
+                files.RequiresRootReplacement = true;
+                files.Issues.Add("本地根证书尚未生效或即将在 30 天内到期。");
+                return files;
+            }
+
+            string leafPath = Path.Combine(directory, "sdk_cert.pem");
+            string leafKeyPath = Path.Combine(directory, "sdk_key.pem");
+            if (!File.Exists(leafPath) || !File.Exists(leafKeyPath))
+            {
+                files.NeedsLeafRenewal = true;
+                files.Issues.Add("未找到服务证书文件 sdk_cert.pem 或 sdk_key.pem。");
+                return files;
+            }
+            using var leaf = X509CertificateLoader.LoadCertificateFromFile(leafPath);
+            files.LeafNotAfter = leaf.NotAfter.ToString("O");
+            files.NeedsLeafRenewal = leaf.NotBefore > DateTime.Now || leaf.NotAfter <= DateTime.Now.AddDays(15);
+            if (files.NeedsLeafRenewal)
+            {
+                files.Issues.Add("服务证书尚未生效或将在 15 天内到期。");
+            }
+            files.NeedsDistributionSync = false;
+            files.Ready = files.RootUsable && !files.NeedsLeafRenewal;
+        }
+        catch (Exception ex)
+        {
+            files.RequiresRootReplacement = true;
+            files.Issues.Add($"证书文件解析异常: {ex.Message}");
+        }
+        return files;
     }
 
     public static CertificateStatus EvaluateWindowsTrust(string directory, CertificateFilesStatus files)

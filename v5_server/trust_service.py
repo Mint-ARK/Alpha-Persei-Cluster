@@ -14,6 +14,7 @@ import time
 import logging
 
 from event_bus import bus, Events
+from hero_codec import normalize_relation_net
 
 logger = logging.getLogger("trust_service")
 
@@ -522,12 +523,7 @@ class TrustService:
             raise ValueError(f"非法 group_index={group_index} (节点 {node_id} 合法范围 1~{len(upgrade_group)})")
 
         rows = ctx.db.query("SELECT relation_net FROM hero WHERE uid=? AND id=?", (uid, hero_id))
-        rel_net = []
-        if rows and rows[0]["relation_net"]:
-            try:
-                rel_net = json.loads(rows[0]["relation_net"])
-            except Exception:
-                rel_net = []
+        rel_net = normalize_relation_net(rows[0]["relation_net"] if rows else None)
 
         tier_data = next((t for t in rel_net if t.get("tier") == tier), None)
 
@@ -863,12 +859,7 @@ class TrustService:
                 continue
             # 门禁 3: 查库已完成 → 丢弃广播；未完成 → 条件达成即推原子帧
             rows = db.query("SELECT relation_net FROM hero WHERE uid=? AND id=?", (uid, main_hero))
-            rel_net = []
-            if rows and rows[0]["relation_net"]:
-                try:
-                    rel_net = json.loads(rows[0]["relation_net"])
-                except Exception:
-                    rel_net = []
+            rel_net = normalize_relation_net(rows[0]["relation_net"] if rows else None)
             tier_data = next((t for t in rel_net if t.get("tier") == tier), None)
             if tier_data and gi in tier_data.get("upgrade_complete_list", []):
                 continue

@@ -10,11 +10,62 @@ from inventory_service import InventoryService
 from operation_notifications import checkpoint_notifications,restore_notifications
 
 CATALOG=json.loads(Path(__file__).with_name('activity_point_reward_cfg.json').read_text('utf-8'))
+EVENT_CLAIM_ACTIVITIES = frozenset((280004, 280005, 280006))
 
 
 def rewards_for(activity_id):
     return {int(rid):dict(need=row['need'],need_item_id=row['need_item_id'],rewards=row['reward'])
             for rid,row in CATALOG.items() if row['activity_id']==activity_id}
+
+
+def claimed_reward_ids(db, uid, activity_id):
+    rows = db.query("SELECT reward_id FROM activity_point_reward WHERE uid=? AND activity_id=? ORDER BY reward_id",
+                    (uid, activity_id))
+    return [row["reward_id"] for row in rows
+            if CATALOG.get(str(row["reward_id"]), {}).get("activity_id") == activity_id]
+
+
+def recorded_event_claims(db, uid):
+    from codec import decode
+    from generator import LEGACY_UID
+    from transport import maybe_inflate
+
+    if uid != LEGACY_UID or db.get_system_config('save.profile'):
+        return set()
+    rows = db.query('SELECT payload_json,payload FROM login_push WHERE cmd=85101 '
+                    'AND seq<(SELECT MIN(seq) FROM login_push WHERE cmd=10201) ORDER BY seq')
+    claimed = set()
+    for row in rows:
+        try:
+            body = json.loads(row['payload_json'] or 'null')
+        except (TypeError, ValueError):
+            body = None
+        if not isinstance(body, dict):
+            body = decode(maybe_inflate(row['payload'] or b'')[0], 'sc_85101')
+        ids = body.get('reward_list', [])
+        if isinstance(ids, list):
+            claimed.update(rid for rid in ids if type(rid) is int
+                           and CATALOG.get(str(rid), {}).get('activity_id') in EVENT_CLAIM_ACTIVITIES)
+    return claimed
+
+
+def event_claim_payload(db, uid, *, allow_recorded_fallback=True):
+    rows = db.query('SELECT activity_id,reward_id FROM activity_point_reward WHERE uid=? '
+                    'AND activity_id IN (280004,280005,280006)', (uid,))
+    ids = {row['reward_id'] for row in rows
+           if CATALOG.get(str(row['reward_id']), {}).get('activity_id') == row['activity_id']}
+    if allow_recorded_fallback:
+        ids.update(recorded_event_claims(db, uid))
+    return {'reward_list': sorted(ids)}
+
+
+def resident_login_snapshots(db, uid, allowed):
+    from ash_service import point_payload as ash_points
+    from osiris_service import point_payload as osiris_points
+
+    for prerequisite, build in ((68171, osiris_points), (68181, ash_points)):
+        if allowed(prerequisite):
+            yield prerequisite, build(db, uid)
 
 
 def require(ok,message):
@@ -49,6 +100,11 @@ def _claim(ctx,uid,reward_ids):
              if r.get('state')==1 and int(r.get('start_time') or 0)<=now
              and (not r.get('stop_time') or int(r['stop_time'])>now)}
     claimed={int(r['reward_id']) for r in ctx.db.query('SELECT reward_id FROM activity_point_reward WHERE uid=?',(uid,))}
+    if any(row['activity_id'] in EVENT_CLAIM_ACTIVITIES for _, row in selected):
+        claimed.update(recorded_event_claims(ctx.db, uid))
+    from quanzhou_collection import CHILD_ACTIVITY as BOOKLET_ACTIVITY, legacy_booklet_claimed_ids
+    if any(row['activity_id'] == BOOKLET_ACTIVITY for _, row in selected):
+        claimed.update(legacy_booklet_claimed_ids(ctx.db, uid))
     special={}
     for activity,table,column in ((321201,'skuld_progress','reward_list'),(1101,'rogueteam_user','rewarded_list_json')):
         if not any(row['activity_id']==activity for _,row in selected):continue

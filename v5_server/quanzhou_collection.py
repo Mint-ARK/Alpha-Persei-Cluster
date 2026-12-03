@@ -71,8 +71,8 @@ def read(db, uid):
                     (uid, KIND, str(ACTIVITY)))
     state = json.loads(rows[0]['value_json']) if rows else dict(version=1, completed=[], skills=[])
     require(isinstance(state, dict) and state.get('version') == 1, '刺桐航行存档版本无效')
-    for key, allowed in (('completed', SEA_STAGES), ('skills', SEA_SKILLS)):
-        values = state.get(key)
+    for key, allowed in (('completed', SEA_STAGES), ('skills', SEA_SKILLS), ('imported_skills', SEA_SKILLS)):
+        values = state.get(key, [] if key == 'imported_skills' else None)
         require(isinstance(values, list) and all(type(i) is int and i in allowed for i in values)
                 and len(set(values)) == len(values), '刺桐航行存档损坏')
     return state
@@ -94,14 +94,16 @@ def photograph_ids(db, uid):
     return sorted(i for i, row in PHOTOS.items() if row['task_id'] in finished)
 
 
-def unlocked_skills(db, uid):
+def unlocked_skills(db, uid, *, state=None):
     finished = finished_subquests(db, uid)
-    return sorted(i for i, row in SEA_SKILLS.items() if row['task_id'] in finished)
+    state = read(db, uid) if state is None else state
+    imported = set(state.get('imported_skills', []))
+    return sorted(imported | {i for i, row in SEA_SKILLS.items() if row['task_id'] in finished})
 
 
 def sea_payload(db, uid):
     state = read(db, uid)
-    return dict(data=dict(affix=unlocked_skills(db, uid), stage_id_list=sorted(state['completed'])))
+    return dict(data=dict(affix=unlocked_skills(db, uid, state=state), stage_id_list=sorted(state['completed'])))
 
 
 def frame(ctx, sc, data):
@@ -132,6 +134,26 @@ def sync_level(ctx_or_db, uid, *, notify=True):
         InventoryService.grant_items(ctx_or_db, uid, [(77, wanted-current)],
                                      silent=not notify, source='quanzhou_knowledge')
     return max(wanted, current)
+
+
+def legacy_booklet_claimed_ids(db, uid):
+    from minigame_point_service import CATALOG
+
+    row = db.get('quanzhou_level_progress', uid, 'AND activity_id=?', (CHILD_ACTIVITY,)) or {}
+    ids = json.loads(row.get('reward_id_list') or '[]')
+    require(isinstance(ids, list) and all(type(reward_id) is int for reward_id in ids),
+            '泉州见闻已领记录损坏')
+    return {reward_id for reward_id in ids
+            if CATALOG.get(str(reward_id), {}).get('activity_id') == CHILD_ACTIVITY}
+
+
+def booklet_payload(db, uid):
+    from minigame_point_service import claimed_reward_ids
+
+    claimed = legacy_booklet_claimed_ids(db, uid)
+    claimed.update(claimed_reward_ids(db, uid, CHILD_ACTIVITY))
+    level = InventoryService.get_item_balance(db, uid, 77)[1]
+    return {'activity_id': CHILD_ACTIVITY, 'point': level, 'reward_list': sorted(claimed)}
 
 
 def project_tasks(db, uid):
@@ -171,7 +193,7 @@ def publish_progress(ctx, uid):
     try:
         with savepoint_transaction(ctx.db):
             state = read(ctx.db, uid)
-            skills = unlocked_skills(ctx.db, uid)
+            skills = unlocked_skills(ctx.db, uid, state=state)
             if skills != state['skills']:
                 state['skills'] = skills
                 save(ctx.db, uid, state)
@@ -202,7 +224,7 @@ def enter_validate(ctx, uid, sea_id, skill_id=0):
     require(activity_open(ctx.db, uid), '刺桐航行活动未开放')
     stage = SEA_STAGES[sea_id]
     state = read(ctx.db, uid)
-    skills = unlocked_skills(ctx.db, uid)
+    skills = unlocked_skills(ctx.db, uid, state=state)
     require(not skill_id or skill_id in skills and SEA_SKILLS[skill_id]['type'] == 2,
             '航行主动技能未解锁')
     if stage['type'] == 2:
@@ -245,7 +267,7 @@ def settle(ctx, uid, sea_id, won):
                     require(chance == 100 and amount > 0, '航行首通掉落概率无效')
                     rewards[iid] += amount
             state['completed'] = sorted([*state['completed'], sea_id])
-            state['skills'] = unlocked_skills(ctx.db, uid)
+            state['skills'] = unlocked_skills(ctx.db, uid, state=state)
             save(ctx.db, uid, state)
             items = list(rewards.items())
             summary = InventoryService.grant_items(ctx, uid, items, source='quanzhou_voyage_first') if items else {}

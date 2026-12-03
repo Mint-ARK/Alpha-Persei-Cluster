@@ -3909,25 +3909,38 @@ class RogueTeamService:
 
     # ---------- 外围数据（sc_88305 / sc_88309 / sc_88315） ----------
 
-    def get_outside_data(self, uid, template_id=RogueTeamConst.TEMPLATE_ID):
+    def get_point_reward_data(self, uid, template_id=RogueTeamConst.TEMPLATE_ID, *, user_row=None):
+        if user_row is None:
+            user_row = self._db().get("rogueteam_user", uid, "AND template_id=?", (template_id,)) or {}
+        try:
+            saved = json.loads(user_row.get("rewarded_list_json") or "[]")
+        except (TypeError, ValueError):
+            saved = []
+        rewards = []
+        if isinstance(saved, list):
+            for value in saved:
+                if type(value) is int or (isinstance(value, str) and value.isascii() and value.isdigit()):
+                    reward_id = int(value)
+                    if 0 < reward_id <= 0xffffffff:
+                        rewards.append(reward_id)
+        return dict(template_id=template_id, point=int(user_row.get("point") or 0),
+                    reward_list=rewards)
+
+    def get_outside_data(self, uid, template_id=RogueTeamConst.TEMPLATE_ID, *, now_ts=None):
         out = self.get_user_outside_info(uid, template_id)
         db = self._db()
         user_row = db.get("rogueteam_user", uid, "AND template_id=?", (template_id,)) or {}
-        try:
-            reward_list = json.loads(user_row.get("rewarded_list_json") or "[]")
-        except Exception:
-            reward_list = []
+        out.update(self.get_point_reward_data(uid, template_id, user_row=user_row))
         # 局内进行中才回填 difficult，否则入口显示"开始推演"
         session = db.get("rogueteam_session", uid, "AND template_id=?", (template_id,))
         in_game = bool(session and session.get("in_game", 0))
         out["difficult"] = session.get("difficult", 0) if in_game else 0
+        week = int((time.time() if now_ts is None else now_ts) // (7 * 86400))
         out.update({
-            "point": int(user_row.get("point", 0) or 0),
-            "reward_list": [int(r) for r in reward_list if str(r).isdigit() or isinstance(r, int)],
             "activity_id": RogueTeamConst.FETTERS_ACTIVITY_ID,
             # 羁绊按周轮换：1~4 循环，客户端按 fetters_id 显示对应效果
-            "fetters_id": int(time.time() // (7 * 86400)) % 4 + 1,
-            "next_timestamps": (int(time.time() // (7 * 86400)) + 1) * 7 * 86400
+            "fetters_id": week % 4 + 1,
+            "next_timestamps": (week + 1) * 7 * 86400
         })
         return out
 

@@ -11,7 +11,7 @@
 
 2. **现代化前端宿主 (Mica & WebView2)**:
    - 采用 Windows 11 原生 **Mica (云母材质)** 设计语言；
-   - 原生内嵌官方 **WebView2 容器**，直通运维管理控制台 (`http://127.0.0.1/web/gm_console.html`)；
+   - **WebView2** 从 `Assets/WebUI` 加载内嵌面板，再通过同源代理访问 Python 内核；
    - 内置智能 HTTP 探针，自适应等待服务端监听就绪。
 
 3. **全域运维看板**:
@@ -22,10 +22,11 @@
 
 ## 源码与开发
 
-- **开发环境**: Visual Studio / .NET 10.0 SDK
-- **构建命令**:
+- 开发环境需要 .NET 10 SDK、Node.js 与 npm。运行时需要 WebView2。
+- 桌面和浏览器控制台共用 `v5_server/web_src/`。构建 WinUI 时会运行 `npm run build:desktop`，生成 `Assets/WebUI/` 并复制到壳的输出目录。
+- 在 `LocalServer/` 下构建 x64 壳：
   ```powershell
-  dotnet build LocalServer.csproj
+  dotnet build LocalServer.csproj -p:Platform=x64
   ```
-- **可执行文件**:
-  `bin\Debug\net10.0-windows10.0.26100.0\win-x64\LocalServer.exe`
+- 首次构建由项目安装面板依赖。依赖锁文件变更后，在 `v5_server/web_src/` 重新执行 `npm ci`。
+- x64 Debug 可执行文件位于 `bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\LocalServer.exe`。

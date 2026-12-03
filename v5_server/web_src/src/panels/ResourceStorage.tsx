@@ -3,6 +3,7 @@ import { ArrowUp, FolderOpen, HardDrive, X } from 'lucide-react'
 import { Button, Input, Label, Modal, TextField } from '@heroui/react'
 import { browseResourceStorage, fetchResourceStorage, saveResourceStorage,
   type ResourceStorageData, type ServerDirectoryData } from '../lib/api'
+import { toast } from '../lib/toast'
 
 export default function ResourceStorage({ online }: { online: boolean }) {
   const [open, setOpen] = useState(false)
@@ -39,8 +40,15 @@ export default function ResourceStorage({ online }: { online: boolean }) {
     try {
       const result = await saveResourceStorage(draft)
       if (result.code !== 0) throw new Error(result.msg)
-      setData(result.data); setDraft(result.data.root); setNotice('已保存并生效，新文件写入此处，旧缓存继续可读。')
-    } catch (e: any) { setError(e.message || '保存存储目录失败') }
+      setData(result.data); setDraft(result.data.root)
+      const okMsg = '已保存并生效，新文件写入此处，旧缓存继续可读。'
+      setNotice(okMsg)
+      toast.success(okMsg)
+    } catch (e: any) {
+      const errMsg = e.message || '保存存储目录失败'
+      setError(errMsg)
+      toast.danger(errMsg)
+    }
     finally { setBusy(false) }
   }
   const separator = data?.server_os === 'windows' ? '\\' : '/'

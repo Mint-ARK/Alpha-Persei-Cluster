@@ -23,8 +23,32 @@ public partial class App : Application
 
     public static Window? MainWindowInstance { get; private set; }
 
+    public static void TraceBoot(string step)
+    {
+        try
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalServer");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "boot_trace.log"), $"[{DateTime.Now:HH:mm:ss.fff}] {step}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    public static void ResetBootTrace()
+    {
+        try
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalServer");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "boot_trace.log"), $"=== Boot {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} ==={Environment.NewLine}");
+        }
+        catch { }
+    }
+
     public App()
     {
+        ResetBootTrace();
+        TraceBoot("App.ctor start");
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>
         {
             if (e.ExceptionObject is Exception ex)
@@ -60,12 +84,15 @@ public partial class App : Application
     {
         try
         {
+            TraceBoot("OnLaunched start");
             var window = new MainWindow();
             MainWindowInstance = window;
             window.Activate();
+            TraceBoot("OnLaunched Window.Activate done");
         }
         catch (Exception ex)
         {
+            TraceBoot($"OnLaunched EX: {ex}");
             RecordFatalCrash("OnLaunched", ex);
             throw;
         }

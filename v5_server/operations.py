@@ -20,6 +20,7 @@ import event_bus
 import task_listener
 import illustrated_listener
 import teach_service  # 教学通关通知订阅：持久化完成后同步 47001/47003
+import summer_board_service  # 夏日棋盘操作与提示上报
 
 # ---------------- BS 结算广播订阅者装配（import 副作用注册监听器） ----------------
 # hero_service：熟练度/胜场/档案经验/角色经验 + proficiency_up 广播（STAGE_PASS 订阅）
@@ -748,6 +749,20 @@ class DailySignOp(Operation):
             if not p15:
                 raise ValueError("必要七日签到状态 sc_11015 为空")
             frames.append(DownFrame(11015, p15))
+            if not result["already"]:
+                from res_version_manager import get_version_config
+
+                version = get_version_config(getattr(ctx, 'resource_version', None))
+                if sign_act_id == int(version["sign_activity_id"]):
+                    end = _g.seven_day_sign_end_ts(ctx.db, self.uid, sign_act_id, version["version"])
+                    if end is not None:
+                        activities = _g.get_activity_list(ctx.db, self.uid, version["version"], now_ts=end - 1)
+                        activity = next((row for row in activities if row["activity_id"] == sign_act_id), None)
+                        if activity is not None:
+                            update = ctx.codec_encode("sc_11003", {"activity": activity})
+                            if not update:
+                                raise ValueError("七日签到活动截止时间 sc_11003 编码失败")
+                            frames.append(DownFrame(11003, update))
         # 签到成功后回推最新 sc_11013（日历含今天）与 sc_17027（时迹回赠累计天数）
         if ctx.generator is not None and result["rewards"]:
             p13 = ctx.generator.gen_payload(11013, uid=self.uid, db=ctx.db)
@@ -999,6 +1014,18 @@ def _plot_claim_frames(ctx, uid, previous_phase):
     return [DownFrame(28007, payload)]
 
 
+def _regression_credit_frame(ctx, uid):
+    from regression_service import snapshots
+
+    if not getattr(ctx, 'regression_activity_loaded', True):
+        raise OperationError(2, "当前连接未加载回归活动")
+    main = snapshots(ctx.db, uid, int(time.time())).get(62011)
+    payload = ctx.codec_encode("sc_62011", main) if main else None
+    if not payload:
+        raise ValueError("回归找回次数同步失败")
+    return DownFrame(62011, payload)
+
+
 @operation
 class TaskSubmitOp(Operation):
     """任务提交/领奖：cs_28010 {id} → sc_28011 {result, reward_list}。
@@ -1014,6 +1041,17 @@ class TaskSubmitOp(Operation):
     def apply(self, data, ctx):
         uid = self.uid
         tid = int(data.get("id") or data.get("task_id") or 0)
+        from regression_service import (
+            RETRIEVE_TASK_ID, active_task_ids, ensure_task_state, grant_retrieve_credit, is_session_task,
+        )
+        cfg_row = ctx.db.query("SELECT need,task_type,activity_id FROM task_cfg WHERE task_id=?", (tid,))
+        now_ts = int(time.time())
+        regression_task = is_session_task(tid, (cfg_row[0] if cfg_row else {}).get("task_type"))
+        if regression_task:
+            state = ensure_task_state(ctx.db, uid, now_ts, res_version=getattr(ctx, "resource_version", None))
+            if tid not in active_task_ids(state, now_ts):
+                raise OperationError(2, "当前回归活动没有开放此任务")
+            cfg_row = ctx.db.query("SELECT need,task_type,activity_id FROM task_cfg WHERE task_id=?", (tid,))
         from plot_progress_service import plot_phase_for_claim, visible_plot_tasks
         plot_phase = plot_phase_for_claim(ctx.db, uid, [tid])
         if plot_phase is not None and not visible_plot_tasks(ctx.db, uid, [{"id": tid}], plot_phase):
@@ -1036,11 +1074,22 @@ class TaskSubmitOp(Operation):
         if not t:
             raise OperationError(406, f"任务 {tid} 不存在")
         t = t[0]
+        if not regression_task and is_session_task(tid, t.get('task_type')):
+            raise OperationError(2, "回归任务配置不存在")
+        if regression_task and (not cfg_row or not now_ts < int(t.get('expired_ts') or 0) <= state['end_ts']):
+            raise OperationError(2, "回归任务已结束或配置不存在")
         if ctx.db.is_task_claimed(uid, tid):
-            return {"task_id": tid, "already": True, "rewards": []}
+            return {"task_id": tid, "already": True, "rewards": [],
+                    "regression_credit": regression_task and tid == RETRIEVE_TASK_ID and (state.get("find_time") or 0) > 0}
+        task = {**t, **(cfg_row[0] if cfg_row else {})}
+        from new_player_service import locked_captured_newbie_tasks
+        if locked_captured_newbie_tasks(ctx.db, uid, [task], now_ts):
+            raise OperationError(2, "新手任务活动或进阶奖励尚未开放")
+        from activity_content_service import closed_captured_task_ids
+        if closed_captured_task_ids(ctx.db, uid, [task], now_ts, getattr(ctx, 'resource_version', None)):
+            raise OperationError(2, "活动任务已结束或当前未开放")
 
         # 校验进度是否达成 (progress >= need)
-        cfg_row = ctx.db.query("SELECT need,task_type FROM task_cfg WHERE task_id=?", (tid,))
         need = int(cfg_row[0]["need"]) if (cfg_row and cfg_row[0]["need"] is not None) else 1
         prog = int(t.get("progress") or 0)
         if prog < need:
@@ -1099,7 +1148,12 @@ class TaskSubmitOp(Operation):
                         cur_wk = int(bp_rows[0]["weekly_gain_exp"] or 0)
                         new_wk = min(15000, cur_wk + rw["num"])
                         ctx.db.execute("UPDATE battlepass SET weekly_gain_exp=? WHERE uid=?", (new_wk, uid))
-        ctx.db.claim_task(uid, tid)
+        claimed = ctx.db.claim_task(uid, tid)
+        regression_credit = regression_task and tid == RETRIEVE_TASK_ID
+        if regression_credit:
+            if not claimed:
+                raise ValueError("回归找回任务领取记录写入失败")
+            grant_retrieve_credit(ctx.db, uid, now_ts)
         plot_frames = _plot_claim_frames(ctx, uid, plot_phase)
         from sphero_leisure_service import after_task_claim
         after_task_claim(ctx,uid,[tid])
@@ -1120,7 +1174,7 @@ class TaskSubmitOp(Operation):
         except Exception:
             pass
         return {"task_id": tid, "already": False, "rewards": final_rewards,
-                "has_ticket": has_ticket, "plot_frames": plot_frames}
+                "has_ticket": has_ticket, "plot_frames": plot_frames, "regression_credit": regression_credit}
 
     def respond(self, result, data, ctx):
         payload = ctx.codec_encode("sc_28011", {
@@ -1129,7 +1183,10 @@ class TaskSubmitOp(Operation):
             raise ValueError("任务领取必要回执为空")
         ctx.log(f"cs_28010 -> 任务领奖 tid={result['task_id']} already={result['already']} 奖={result['rewards']}")
         # 原子时序前置：优先推送资产差分帧 sc_17023，再回显 sc_28011 业务帧，保证客户端在回调触发时资产已是最新状态
-        return (_refresh_frames(ctx, self.uid, strict=True) + [DownFrame(self.sc, payload)]
+        frames = _refresh_frames(ctx, self.uid, strict=True)
+        if result.get("regression_credit"):
+            frames.append(_regression_credit_frame(ctx, self.uid))
+        return (frames + [DownFrame(self.sc, payload)]
                 + result.get("plot_frames", []))
 
 
@@ -1147,6 +1204,13 @@ class TaskOneKeySubmitOp(Operation):
 
     def apply(self, data, ctx):
         uid = self.uid
+        from regression_service import (
+            RETRIEVE_TASK_ID, active_task_ids, ensure_task_state, grant_retrieve_credit, is_session_task,
+        )
+
+        now_ts = int(time.time())
+        state = ensure_task_state(ctx.db, uid, now_ts, res_version=getattr(ctx, "resource_version", None))
+        scoped_tasks = active_task_ids(state, now_ts)
         ids = data.get("id_list") or data.get("ids") or []
         ttype = int(data.get("type") or 0)
         if isinstance(ids, (int, str)):
@@ -1180,20 +1244,30 @@ class TaskOneKeySubmitOp(Operation):
             params.append(ttype)
 
         sql = f"""
-            SELECT t.task_id, t.progress, COALESCE(c.need, 1) as need, COALESCE(c.task_type, 0) as task_type
+            SELECT t.task_id, t.progress, t.expired_ts, c.task_id AS configured_id, c.activity_id,
+                   COALESCE(c.need, 1) as need,
+                   COALESCE(c.task_type, t.task_type, 0) as task_type
             FROM task t
             LEFT JOIN task_cfg c ON t.task_id = c.task_id
             WHERE {" AND ".join(where_clauses)}
         """
         # 与单领共享周期感知判据：一次性任务还须检查永久领奖台账。
         tasks = [t for t in ctx.db.query(sql, params)
-                 if not ctx.db.is_task_claimed(uid, t['task_id'])]
+                 if (not is_session_task(t['task_id'], t['task_type'])
+                     or (t['configured_id'] and t['task_id'] in scoped_tasks
+                         and now_ts < int(t['expired_ts'] or 0) <= state['end_ts']))
+                 and not ctx.db.is_task_claimed(uid, t['task_id'])]
         tasks = visible_ash_tasks(ctx.db, uid, visible_hodur_tasks(ctx.db, uid, visible_vehicle_tasks(ctx.db, uid, visible_tasks(ctx.db, uid, tasks))))
         tasks = visible_osiris_tasks(ctx.db,uid,visible_pub_tasks(ctx.db,uid,tasks))
         tasks = visible_skuld_tasks(ctx.db,uid,tasks)
         from plot_progress_service import plot_phase_for_claim, visible_plot_tasks
         plot_phase = plot_phase_for_claim(ctx.db, uid, (t["task_id"] for t in tasks))
         tasks = visible_plot_tasks(ctx.db, uid, tasks, plot_phase)
+        from new_player_service import locked_captured_newbie_tasks
+        locked_ids = locked_captured_newbie_tasks(ctx.db, uid, tasks, now_ts)
+        from activity_content_service import closed_captured_task_ids
+        closed_ids = closed_captured_task_ids(ctx.db, uid, tasks, now_ts, getattr(ctx, 'resource_version', None))
+        tasks = [t for t in tasks if t['task_id'] not in locked_ids and t['task_id'] not in closed_ids]
         claimed_task_types = {int(t["task_type"] or 0) for t in tasks}
 
         # 记录领取任务前的旧活跃度，用于严格对齐客户端 PostSubmitTaskList 仅结算旧达成宝箱的时序
@@ -1205,6 +1279,7 @@ class TaskOneKeySubmitOp(Operation):
         merged = {}
         claimed = 0
         has_ticket = False
+        regression_credit = False
         for t in tasks:
             tid = t["task_id"]
             for rw in _task_rewards(ctx, tid):
@@ -1257,7 +1332,12 @@ class TaskOneKeySubmitOp(Operation):
                             cur_wk = int(bp_rows[0]["weekly_gain_exp"] or 0)
                             new_wk = min(15000, cur_wk + rw["num"])
                             ctx.db.execute("UPDATE battlepass SET weekly_gain_exp=? WHERE uid=?", (new_wk, uid))
-            ctx.db.claim_task(uid, tid)
+            recorded = ctx.db.claim_task(uid, tid)
+            if tid == RETRIEVE_TASK_ID and tid in scoped_tasks:
+                if not recorded:
+                    raise ValueError("回归找回任务领取记录写入失败")
+                grant_retrieve_credit(ctx.db, uid, now_ts)
+                regression_credit = True
             claimed += 1
 
         from sphero_leisure_service import after_task_claim
@@ -1333,7 +1413,7 @@ class TaskOneKeySubmitOp(Operation):
                 "touched_scenes": list(set(all_touched_scenes)),
                 "has_ticket": has_ticket,
                 "plot_frames": plot_frames,
-                "target_pt_ids": target_pt_ids}
+                "target_pt_ids": target_pt_ids, "regression_credit": regression_credit}
 
     def respond(self, result, data, ctx):
         payload = ctx.codec_encode("sc_28015", {
@@ -1383,6 +1463,8 @@ class TaskOneKeySubmitOp(Operation):
                 pass
 
         # 客户端处理完本章的领奖回执，再接收主线阶段进度。
+        if result.get("regression_credit"):
+            frames.append(_regression_credit_frame(ctx, self.uid))
         frames.append(DownFrame(self.sc, payload))
         frames.extend(result.get("plot_frames", []))
         return frames
@@ -2135,6 +2217,11 @@ class BuyFatigueOp(Operation):
         cost_diamond = num * 50
         _item_deduct(ctx, self.uid, 1, cost_diamond)
         _item_add(ctx, self.uid, 4, fatigue_gain)
+        if num > 0:
+            ctx.db.execute('INSERT INTO game_user(uid,total_buy_fatigue_times) VALUES(?,?) '
+                           'ON CONFLICT(uid) DO UPDATE SET total_buy_fatigue_times='
+                           'MIN(4294967295,COALESCE(total_buy_fatigue_times,0)+excluded.total_buy_fatigue_times)',
+                           (self.uid, num))
         try:
             event_bus.bus.emit(event_bus.Events.BUY_FATIGUE, ctx, self.uid, times=num)
         except Exception:
@@ -3143,6 +3230,7 @@ class ViewArchiveStoryOp(Operation):
 
     cmd = 71108
     sc = 71109
+    prepare_response_in_transaction = True
 
     def validate(self, data, ctx):
         if int(data.get("hero_id") or 0) <= 0:
@@ -3162,11 +3250,10 @@ class ViewArchiveStoryOp(Operation):
     def respond(self, result, data, ctx):
         payload = ctx.codec_encode(
             "sc_71109", {"result": 0, "reward_list": result.get("rewards") or []}
-        ) or b"\x08\x00"
-        ctx.log(
-            f"cs_71108 -> 档案轶事 hero={result['hero_id']} first={result['first_view']}"
         )
-        return _refresh_frames(ctx, self.uid, hero_id=result.get("hero_id")) + [DownFrame(self.sc, payload)]
+        if not payload:
+            raise ValueError("必要回执 sc_71109 为空")
+        return _refresh_frames(ctx, self.uid, hero_id=result.get("hero_id"), strict=True) + [DownFrame(self.sc, payload)]
 
 
 @operation
@@ -5628,6 +5715,23 @@ class TrainHeroPropertyOp(Operation):
 
 
 @operation
+class ViewIdolDanceActionOp(Operation):
+    cmd = 58196
+    no_reply = True
+
+    def apply(self, data, ctx):
+        from backhome_service import BackHomeService
+
+        action_id = data.get("id")
+        if data.get("type") != 2 or type(action_id) is not int or not 0 < action_id <= 0xffffffff:
+            raise OperationError(2, "无效的舞蹈收藏记录")
+        BackHomeService.get_instance().record_viewed_dance_action(self.uid, ctx.db, action_id)
+
+    def respond(self, result, data, ctx):
+        return []
+
+
+@operation
 class SaveDanceDIYSequenceOp(Operation):
     """58198 保存 DIY 舞蹈序列：
     cs_58198 {sequence: {pos, base_sequence: {scene_id, music_id, action_id_list}}} → sc_58199 {result: 0}。
@@ -6145,12 +6249,46 @@ class ActivityPointRewardOp(Operation):
 
 
 @operation
+class EnchantmentChallengeStateOp(Operation):
+    cmd = 42002
+    sc = 42001
+    prepare_response_in_transaction = True
+    no_reply = True  # The request only accepts a valid state push, with no error schema.
+
+    def apply(self, data, ctx):
+        from enchantment_challenge import snapshot
+        return snapshot(ctx.db, self.uid)
+
+    def respond(self, result, data, ctx):
+        payload = ctx.codec_encode("sc_42001", result)
+        if not payload:
+            raise ValueError("联合特勤状态编码失败")
+        return [DownFrame(self.sc, payload)]
+
+
+@operation
+class EnchantmentChallengeRefreshOp(Operation):
+    cmd = 42004
+    sc = 42005
+    prepare_response_in_transaction = True
+
+    def apply(self, data, ctx):
+        from enchantment_challenge import refresh
+        return refresh(ctx, self.uid, data.get("refresh_type"))
+
+    def respond(self, result, data, ctx):
+        payload = ctx.codec_encode("sc_42005", self._ok(enchantment_battle_list=result))
+        if not payload:
+            raise ValueError("联合特勤刷新结果编码失败")
+        return _refresh_frames(ctx, self.uid, strict=True) + [DownFrame(self.sc, payload)]
+
+
+@operation
 class BattleEquipSuitOp(Operation):
     """43004 战斗装备切换上场套装：cs_43004 {equip_suit_id} → sc_43005 {result}。
 
     battleequipaction.lua:13-24。battle_equip.suit_id 列（2026-08-15 补）。
-    原 cfg 版把 "unknown（当前关卡...）" 说明文字写进 stage_id 列。
-    当前玩法实例不区分 stage，统一更新 uid 全部行的 suit_id。
+    套装选择对账号下所有难度生效，新档首次选择时初始化默认关卡组。
     """
 
     cmd = 43004
@@ -6158,7 +6296,13 @@ class BattleEquipSuitOp(Operation):
 
     def apply(self, data, ctx):
         suit = int(data.get("equip_suit_id") or 0)
-        ctx.db.execute("UPDATE battle_equip SET suit_id=? WHERE uid=?", (suit, self.uid))
+        updated = ctx.db.execute("UPDATE battle_equip SET suit_id=? WHERE uid=?", (suit, self.uid))
+        if updated.rowcount == 0:
+            # sc_43001 当前下发 StageGroupCfg[30001]，每个难度各自记录保底。
+            ctx.db.executemany(
+                "INSERT INTO battle_equip(uid, stage_id, suit_id) VALUES(?,?,?)",
+                [(self.uid, stage_id, suit) for stage_id in range(2020011, 2020016)],
+            )
         return {"suit_id": suit}
 
     def respond(self, result, data, ctx):
@@ -7938,6 +8082,26 @@ class NoobRechargeRewardOp(Operation):
         return frames + _refresh_frames(ctx, self.uid)
 
 
+@operation
+class ReserveGameOp(Operation):
+    cmd, sc = 40024, 40025
+    prepare_response_in_transaction = True
+
+    def apply(self, data, ctx):
+        from peripheral_service import PeripheralService
+
+        if type(data.get("state")) is not int or data["state"] != 1:
+            raise OperationError(2, "无效的预约状态")
+        PeripheralService(ctx.db).reserve_game(self.uid)
+        return {"result": 0}
+
+    def respond(self, result, data, ctx):
+        payload = ctx.codec_encode("sc_40025", result)
+        if not payload:
+            raise ValueError("预约回执编码失败")
+        return [DownFrame(self.sc, payload)]
+
+
 class NoobNoticeDismissOp(Operation):
     """Native ACK clears one local tag; persist it and recover after failed ACKs."""
     prepare_response_in_transaction = True
@@ -8000,48 +8164,35 @@ class RegressionSignInOp(Operation):
 
     cmd = 62012
     sc = 62013
+    prepare_response_in_transaction = True
 
     def apply(self, data, ctx):
+        from regression_service import SIGN_IDS, activity_open, received_sign_ids, sign_reward
+
         uid = self.uid
         now_ts = int(time.time())
-        idx = int(data.get("index") or 1)
+        idx = int(data.get("index") or 0)
+        row = ctx.db.get("regression", uid)
+        if not activity_open(row, now_ts) or not 1 <= idx <= len(SIGN_IDS):
+            raise OperationError(2, "回归签到未开启或索引无效")
+        sign_id = SIGN_IDS[idx - 1]
+        received = received_sign_ids(row)
+        remaining = int(row["receive_sign_index"] or 0)
+        if sign_id in received or remaining <= 0 or idx > remaining + len(set(received) & set(SIGN_IDS)):
+            raise OperationError(2, "签到已领取或未达到可领取天数")
 
-        row = ctx.db.query("SELECT * FROM regression WHERE uid=?", (uid,))
-        r = row[0] if row else {}
-        try:
-            rec_signs = json.loads(r.get("received_sign_list") or "[]")
-        except Exception:
-            rec_signs = []
-        if idx not in rec_signs:
-            rec_signs.append(idx)
-
-        # 回归签到奖励 (来自 SignCfg[10001~10007])
-        rewards_map = {
-            1: (2, 20000), 2: (38, 3), 3: (20003, 1), 4: (40301, 300),
-            5: (38, 2), 6: (40803, 10), 7: (38, 5)
-        }
-        rw = rewards_map.get(idx, (38, 1))
-        _item_add(ctx, uid, rw[0], rw[1])
-
-        ctx.db.execute(
-            "INSERT INTO regression (uid, received_sign_list, update_ts) VALUES (?, ?, ?) "
-            "ON CONFLICT(uid) DO UPDATE SET received_sign_list=excluded.received_sign_list, update_ts=excluded.update_ts",
-            (uid, json.dumps(rec_signs), now_ts)
-        )
-        return {"items": [{"id": rw[0], "num": rw[1]}]}
+        item_id, count = sign_reward(sign_id)
+        _item_add(ctx, uid, item_id, count, source="regression_sign")
+        ctx.db.upsert("regression", uid, dict(received_sign_list=json.dumps(received + [sign_id]),
+                                            receive_sign_index=remaining - 1, update_ts=now_ts))
+        return {"items": [{"id": item_id, "num": count}]}
 
     def respond(self, result, data, ctx):
-        payload = ctx.codec_encode("sc_62013", {"result": 0, "item_list": result["items"]}) or b"\x08\x00"
-        ctx.log(f"cs_62012 -> 回归每日签到成功，获得={result['items']}")
-        frames = [DownFrame(self.sc, payload)]
-        if ctx.generator is not None:
-            try:
-                p11 = ctx.generator.gen_payload(62011, uid=self.uid, db=ctx.db)
-                if p11:
-                    frames.append(DownFrame(62011, p11))
-            except Exception:
-                pass
-        return frames + _refresh_frames(ctx, self.uid)
+        payload = ctx.codec_encode("sc_62013", {"result": 0, "item_list": result["items"]})
+        if not payload:
+            raise ValueError("回归签到回执编码失败")
+        # The client applies the sign ID and consumes one chance on the ACK.
+        return _refresh_frames(ctx, self.uid, strict=True) + [DownFrame(self.sc, payload)]
 
 
 @operation
@@ -8050,20 +8201,57 @@ class RegressionFindResOp(Operation):
 
     cmd = 62016
     sc = 62017
+    prepare_response_in_transaction = True
 
     def apply(self, data, ctx):
+        from regression_service import activity_open, retrieve_rewards
+
         uid = self.uid
         now_ts = int(time.time())
-        # 找回 240 体力(id=4) 与 50000 金币(id=2)
-        _item_add(ctx, uid, 4, 240)
-        _item_add(ctx, uid, 2, 50000)
-        ctx.db.execute("UPDATE regression SET find_time=?, update_ts=? WHERE uid=?", (now_ts, now_ts, uid))
-        return {"items": [{"id": 4, "num": 240}, {"id": 2, "num": 50000}]}
+        state = ctx.db.get('regression', uid)
+        if not activity_open(state, now_ts) or not (state.get('find_time') or 0) > 0:
+            raise OperationError(2, "回归已结束或没有可用找回次数")
+
+        rewards = retrieve_rewards(int(state.get('return_level') or 0))
+        updated = ctx.db.execute(
+            'UPDATE regression SET find_time=find_time-1,update_ts=? '
+            'WHERE uid=? AND end_ts=? AND find_time>0', (now_ts, uid, state['end_ts']),
+        )
+        if updated.rowcount != 1:
+            raise OperationError(2, "没有可用找回次数")
+        for item_id, amount in rewards:
+            _item_add(ctx, uid, item_id, amount, source="regression_retrieve")
+        return {"items": [{"id": item_id, "num": amount} for item_id, amount in rewards]}
 
     def respond(self, result, data, ctx):
-        payload = ctx.codec_encode("sc_62017", {"result": 0, "item_list": result["items"]}) or b"\x08\x00"
-        ctx.log(f"cs_62016 -> 回归资源找回成功，获得={result['items']}")
-        return [DownFrame(self.sc, payload)] + _refresh_frames(ctx, self.uid)
+        payload = ctx.codec_encode("sc_62017", {"result": 0, "item_list": result["items"]})
+        if not payload:
+            raise ValueError("回归资源找回回执编码失败")
+        return _refresh_frames(ctx, self.uid, strict=True) + [DownFrame(self.sc, payload)]
+
+
+@operation
+class RegressionDismissGiftOp(Operation):
+    cmd = 62020
+    sc = 62021
+    prepare_response_in_transaction = True
+
+    def apply(self, data, ctx):
+        from regression_service import activity_open
+
+        now_ts = int(time.time())
+        row = ctx.db.get("regression", self.uid)
+        if not activity_open(row, now_ts):
+            raise OperationError(2, "回归活动未开启")
+        if row["pic_sign"]:
+            ctx.db.upsert("regression", self.uid, dict(pic_sign=0, update_ts=now_ts))
+        return {}
+
+    def respond(self, result, data, ctx):
+        payload = ctx.codec_encode("sc_62021", {"result": 0})
+        if not payload:
+            raise ValueError("回归弹窗回执编码失败")
+        return [DownFrame(self.sc, payload)]
 
 
 # ---------------- 88xxx 虚构推演（Challenge Rogue Team）全套操作 ----------------

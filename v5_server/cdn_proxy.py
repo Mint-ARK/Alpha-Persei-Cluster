@@ -702,7 +702,8 @@ def fetch_upstream(host, path, query='', headers=None, method='GET', body=None, 
     return 502, {}, b''
 
 
-def handle_resource_request(path, host='download-eo.ys4fun.com', query='', headers=None, log=_logger_log):
+def handle_resource_request(path, host='download-eo.ys4fun.com', query='', headers=None, log=_logger_log,
+                            *, local_pc=False):
     try:
         filename = integrity.basename(path.split('?')[0].rsplit('/', 1)[-1])
         platform = get_platform_from_path(path, headers)
@@ -710,7 +711,7 @@ def handle_resource_request(path, host='download-eo.ys4fun.com', query='', heade
         if host not in TRUSTED_UPSTREAM_HOSTS:
             return Response('Invalid upstream authority', status=400)
         import resource_distribution
-        handled, managed_path = resource_distribution.resolve_resource(path, platform)
+        handled, managed_path = resource_distribution.resolve_resource(path, platform, local_pc=local_pc)
         if handled:
             if managed_path is None:
                 return Response('Manifest profile unavailable', status=404)

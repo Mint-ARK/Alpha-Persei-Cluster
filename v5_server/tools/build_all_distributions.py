@@ -20,12 +20,16 @@ from pathlib import Path
 
 # 导入发布包生命周期管理
 try:
-    from .package_lifecycle import publish_package_to_debug_output, clean_workspace_dist, recycle_or_raise, vacuum_database
-    from .package_contract import collect_runtime_assets, stage_runtime_assets, seal_runtime, validate_archive, validate_inventory, validate_installer_template
+    from .package_lifecycle import (build_release_web, build_release_shell, publish_package_to_debug_output,
+                                     clean_workspace_dist, recycle_or_raise, vacuum_database)
+    from .package_contract import (collect_runtime_assets, collect_portable_files, require_files, WINDOWS_SHELL_FILES,
+                                    stage_runtime_assets, seal_runtime, validate_archive, validate_inventory, validate_installer_template)
     from .windows_launchers import write_console_launcher
 except ImportError:
-    from package_lifecycle import publish_package_to_debug_output, clean_workspace_dist, recycle_or_raise, vacuum_database
-    from package_contract import collect_runtime_assets, stage_runtime_assets, seal_runtime, validate_archive, validate_inventory, validate_installer_template
+    from package_lifecycle import (build_release_web, build_release_shell, publish_package_to_debug_output,
+                                    clean_workspace_dist, recycle_or_raise, vacuum_database)
+    from package_contract import (collect_runtime_assets, collect_portable_files, require_files, WINDOWS_SHELL_FILES,
+                                   stage_runtime_assets, seal_runtime, validate_archive, validate_inventory, validate_installer_template)
     from windows_launchers import write_console_launcher
 
 if sys.platform == "win32":
@@ -40,9 +44,6 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 V5_SERVER = PROJECT_ROOT / "v5_server"
 DIST_DIR = Path(tempfile.gettempdir()) / ("V5FullDistribution_" + uuid.uuid4().hex)
 STAGING_DIR = DIST_DIR / "_staging_full_distribution"
-
-SHELL_PUBLISH_DIR = PROJECT_ROOT / "LocalServer" / "bin" / "Release" / "net10.0-windows10.0.26100.0" / "win-x64" / "publish"
-SHELL_FALLBACK_DIR = PROJECT_ROOT / "LocalServer" / "bin" / "x64" / "Release" / "net10.0-windows10.0.26100.0" / "win-x64" / "publish"
 
 EMBEDDED_PYTHON_CANDIDATES = [
     Path(r"C:\Users\Suzur\Desktop\项目归档\发布包与部署产物\AetherGazer_Server_v5.0\runtime\python"),
@@ -94,29 +95,13 @@ def stage_clean_v5_server(target_v5_dir: Path, plan=None, python_executable=sys.
     return seal_runtime(target_v5_dir, plan, python_executable)
 
 
-def stage_shell_and_runtime(staging_root: Path):
+def stage_shell_and_runtime(staging_root: Path, shell_src: Path):
     """拷贝 WinUI 3 壳程序与嵌入式 Python 运行时"""
     # 1. 拷贝 WinUI 壳程序
-    shell_src = SHELL_PUBLISH_DIR if SHELL_PUBLISH_DIR.exists() else SHELL_FALLBACK_DIR
+    require_files(shell_src, WINDOWS_SHELL_FILES)
+    require_files(EMBEDDED_PYTHON_DIR, ("python.exe",))
     print(f"[*] 正在从 [{shell_src}] 抽取 WinUI 3 壳程序产物...")
-    filtered_lang_cnt = 0
-    for item in os.listdir(shell_src):
-        if item in ("v5_server", "runtime", "dist", "logs", "__pycache__"):
-            continue
-        s_path = shell_src / item
-        d_path = staging_root / item
-        if s_path.is_dir():
-            # 过滤多余的多语言资源包（仅保留中文 zh-CN 与英文 en-us）
-            if item.lower() not in ("assets", "microsoft.ui.xaml", "zh-cn", "en-us") and "-" in item:
-                filtered_lang_cnt += 1
-                continue
-            copy_tree_without_junk(s_path, d_path)
-        else:
-            if not item.endswith((".pdb", ".log", ".tmp")):
-                shutil.copy2(s_path, d_path)
-
-    if filtered_lang_cnt > 0:
-        print(f"[*] 已清理剔除 {filtered_lang_cnt} 个冗余多语言包，仅保留中文 (zh-CN) 与英文 (en-us)")
+    copy_tree_without_junk(shell_src, staging_root)
 
     # 2. 注入 64 位 VC++ CRT 运行时 DLL，确保在纯净虚拟机环境下 100% 自包含
     vc_runtime_dlls = [
@@ -190,7 +175,7 @@ call "一键安装Windows证书.bat"
 
     # 5. 便携版说明文档
     readme = """======================================================================
-《深空之眼》离线单机仿真服务 · 绿色便携版 (v5.0.5)
+《深空之眼》离线单机仿真服务 · 绿色便携版 (v5.0.4)
 ======================================================================
 
 【极简上手指南】
@@ -217,7 +202,7 @@ call "一键安装Windows证书.bat"
         f.write(readme)
 
 
-def build_portable_zip(staging_root: Path, output_zip_path: Path, inventory):
+def build_portable_zip(staging_root: Path, output_zip_path: Path, inventory, portable_files):
     """构建便携版绿色 ZIP 归档"""
     print(f"[*] 正在打包绿色免安装便携版: {output_zip_path.name}...")
     if output_zip_path.exists():
@@ -230,7 +215,7 @@ def build_portable_zip(staging_root: Path, output_zip_path: Path, inventory):
                 rel_p = abs_p.relative_to(staging_root)
                 zf.write(abs_p, rel_p)
 
-    validate_archive(output_zip_path, inventory, "v5_server")
+    validate_archive(output_zip_path, inventory, "v5_server", portable_files=portable_files)
     zip_mb = output_zip_path.stat().st_size / 1024 / 1024
     print(f"[OK] 绿色免安装版打包完成: {output_zip_path} ({zip_mb:.2f} MB)")
 
@@ -272,10 +257,11 @@ def build_inno_installer(iscc_exe: Path, iss_path: Path):
 
 def main():
     start_time = time.time()
-    plan = collect_runtime_assets(PROJECT_ROOT)
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    web = build_release_web(PROJECT_ROOT, DIST_DIR)
+    plan = collect_runtime_assets(PROJECT_ROOT, web_build=web)
     if not (V5_SERVER / "account.db").is_file():
         raise FileNotFoundError("缺少 account.db，停止封包")
-    DIST_DIR.mkdir(parents=True, exist_ok=True)
 
     print("======================================================================")
     print("      《深空之眼》离线单机服务 · 全量发布打包流水线 (Master Build)")
@@ -296,7 +282,8 @@ def main():
 
     # 3. 组装完整应用载荷
     print("\n[Step 1/5] 正在装配 WinUI 3 壳程序与嵌入式 Python 运行时...")
-    stage_shell_and_runtime(STAGING_DIR)
+    shell = build_release_shell(PROJECT_ROOT, DIST_DIR, web)
+    stage_shell_and_runtime(STAGING_DIR, shell)
 
     print("\n[Step 2/5] 正在抽取并紧凑化构建精简 V5 服务端 (WebP 优化 & VACUUM)...")
     inventory = stage_clean_v5_server(
@@ -304,6 +291,7 @@ def main():
 
     print("\n[Step 3/5] 正在生成便携版引导脚本与使用说明...")
     create_portable_launcher_scripts(STAGING_DIR)
+    portable_files = collect_portable_files(STAGING_DIR)
 
     # 计算暂存区未压缩体积
     total_uncompressed = sum(f.stat().st_size for f in STAGING_DIR.rglob("*") if f.is_file())
@@ -312,9 +300,9 @@ def main():
 
     # 4. 构建 Package 1: 绿色免安装版 ZIP
     print("\n[Step 4/5] 正在构建【绿色免安装版压缩包】...")
-    zip_output_name = "AetherGazer_Server_v5.0.5_Portable.zip"
+    zip_output_name = "AetherGazer_Server_v5.0.4_Portable.zip"
     zip_path = DIST_DIR / zip_output_name
-    build_portable_zip(STAGING_DIR, zip_path, inventory)
+    build_portable_zip(STAGING_DIR, zip_path, inventory, portable_files)
     zip_size_mb = zip_path.stat().st_size / 1024 / 1024
 
     # 等安装包与便携包均构建并校验完成后，再替换调试输出中的旧包。
@@ -322,10 +310,12 @@ def main():
     # 5. 构建 Package 2: Inno Setup 安装包
     print("\n[Step 5/5] 正在构建【Inno Setup 标准安装包】...")
     iss_file = DIST_DIR / "AetherGazer_Server.iss"
-    setup_base_name = "AetherGazer_Server_v5.0.5_Setup"
+    setup_base_name = "AetherGazer_Server_v5.0.4_Setup"
     generate_inno_setup_script(STAGING_DIR, iss_file, setup_base_name)
     # 安装包使用同一份已经独立验证的载荷，不接受中途增减/修改资源。
     validate_inventory(STAGING_DIR / "v5_server", inventory)
+    if collect_portable_files(STAGING_DIR) != portable_files:
+        raise RuntimeError("安装包构建前，便携载荷已变更")
     build_inno_installer(iscc_exe, iss_file)
 
     setup_exe_path = DIST_DIR / f"{setup_base_name}.exe"
@@ -334,7 +324,7 @@ def main():
     # 移动安装包至桌面“调试输出”并保留最新包，旧包入回收站
     if not setup_exe_path.is_file() or setup_exe_path.stat().st_size == 0:
         raise RuntimeError("安装包未生成，保留调试输出中的旧包")
-    validate_archive(zip_path, inventory, "v5_server")
+    validate_archive(zip_path, inventory, "v5_server", portable_files=portable_files)
     final_portable_path = publish_package_to_debug_output(zip_path)
     final_setup_path = publish_package_to_debug_output(setup_exe_path)
 

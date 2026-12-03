@@ -24,6 +24,21 @@ python main.py --replay <素材目录>                 # 遗留素材重放模�
 默认端口：HTTPS 443（需管理员，兼 HTTP:80 拍照直传）、gateway 8102、game 8105、**UDP 战斗服 6105**。
 内置原生 Token 快速登录（秒进游戏无等待）与免验证账密直通。
 
+## 官服登录采集与转档
+
+```text
+python main.py capture --help
+python main.py capture --auto-tcp --with-backhome
+python main.py capture <上游地址> <上游端口> --listen-port 18105
+python main.py capture --import-file <文件.bin> --uid <本地UID>
+```
+
+自动 TCP 适用于 Windows。请在管理员终端运行并重新登录本机 PC 客户端。手动中转需要让客户端的游戏 TCP 连接经过本机监听地址，默认是 `127.0.0.1:18105`。Windows 包也可以把 `python main.py` 换成 `run_server.bat`。
+
+加上 `--with-backhome` 后，登录快照保存时会提示在同一连接进入自己的后宅。用 `--name` 命名新档，用 `--uid` 指定本地 UID。留空时沿用官服 UID，已占用的 UID 会拒绝导入。抓包文件与转档报告默认保存在 `logs/captures`。
+
+已有 `.bin` 或 `.backhome.bin` 时，可在桌面「官服转档 → 导入已有抓包」选择文件，也可运行上面的导入命令。导入已有文件时须填写本地 UID，源文件保留原样。
+
 ## 资源清单与渠道选择
 
 Web“资源分发”页分别管理PC官服（channelId=9）、Android官服（7）、iOS官服（7）的清单方案和原生保险方案。Android与iOS共享SDK渠道号，仍按platformType及各自目录分发资源。总控预设只填写各渠道选项，点击“应用渠道选择”才保存；“生成副本”只入清单库，不自动应用。生成器可填写安装包版本、资源版本和中文名称，并预览最终文件名与MD5。只有已登记且校验通过的原生清单能作为BASE；派生副本只能引用原生BASE，支持移入回收区和恢复。
@@ -36,7 +51,9 @@ python main.py --resource-profile "ios=我的229兼容方案" --resource-profile
 
 `--resource-profile`接受列表中的方案名称或短ID，可重复指定。启动参数只作为本轮进程的渠道选择，Web应用该渠道设置后接管；重启仍带相同参数时会再次按参数选择。旧`--res-version 229/311/321`保留兼容，填写对应渠道的原生版本（缺少时退回其最新原生清单），并在没有显式`--game-version`时沿用原业务版本选择逻辑。
 
-默认读取已保存的渠道选择。自动模式只在Windows尝试匹配本机已登记的PC原生清单，其他渠道和Linux按各自最新完整原生来源选择；本机探测不改写游戏业务版本。语音保留BASE原始字节，不提供手改语音版本入口。使用方法和验收记录见[清单管理说明](docs/manifest_manager_20261028.md)。
+默认读取已保存的渠道选择，未配置时使用随包提供的具体原生清单。Windows 服务端能读取本机游戏清单且匹配已登记原生来源时，PC 渠道才可以选资产自动。该选择仅用于本机直连，远程 PC 请求使用配置的保险方案。Android、iOS 和非 Windows 服务端使用具体资产清单，各渠道的底包自动独立设置。语音保留 BASE 原始字节。使用方法见[清单管理说明](docs/manifest_manager_20261028.md)。
+
+Windows 服务端可在 Web「启动配置」填写游戏安装目录或检测服务端桌面快捷方式，探测结果先填入表单，保存并重启后生效。命令行亦可通过 `--client-assets-dir` 指定游戏安装目录。内核校验 `AetherGazer.exe` 同级安装结构中的 `AssetHash_Info.bytes`。没有可用目录时使用具体分发方案。
 
 ## 主动资源下载
 

@@ -42,6 +42,36 @@ public static class FolderPickerHelper
         }
     }
 
+    public static string? PickCaptureFile(IntPtr hwnd)
+    {
+        var dialog = (IFileOpenDialog)new FileOpenDialogRCW();
+        try
+        {
+            dialog.GetOptions(out uint options);
+            dialog.SetOptions(options | 0x40 | 0x1000); // Physical files that already exist.
+            dialog.SetFileTypes(1, [new FileTypeFilter { Name = "登录抓包文件 (*.bin)", Pattern = "*.bin" }]);
+            dialog.SetTitle("选择登录或后宅抓包文件");
+            int result = dialog.Show(hwnd);
+            if (result == unchecked((int)0x800704C7)) return null;
+            Marshal.ThrowExceptionForHR(result);
+
+            dialog.GetResult(out IShellItem item);
+            try
+            {
+                item.GetDisplayName(0x80058000, out string path);
+                return path;
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(item);
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(dialog);
+        }
+    }
+
     private static string? PickFolderFallback(string? title)
     {
         try
@@ -76,7 +106,7 @@ public static class FolderPickerHelper
     private interface IFileOpenDialog
     {
         [PreserveSig] int Show(IntPtr parent);
-        void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+        void SetFileTypes(uint cFileTypes, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] FileTypeFilter[] filters);
         void SetFileTypeIndex(uint iFileType);
         void GetFileTypeIndex(out uint piFileType);
         void Advise(IntPtr pfde, out uint pdwCookie);
@@ -101,6 +131,13 @@ public static class FolderPickerHelper
         void SetFilter(IntPtr pFilter);
         void GetResults(out IntPtr ppenum);
         void GetSelectedItems(out IntPtr ppsai);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct FileTypeFilter
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string Name;
+        [MarshalAs(UnmanagedType.LPWStr)] public string Pattern;
     }
 
     [ComImport]

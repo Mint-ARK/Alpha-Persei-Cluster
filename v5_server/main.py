@@ -14,6 +14,7 @@ main.py — V5 服务器入口（模块装配）
 启动：
   python main.py                    # 纯 CORE 模式（无重放）
   python main.py --replay <素材目录>  # 重放模式（登录洪流素材流）
+  python main.py capture --help     # 登录抓包转档模式
   python main.py --self-check       # 自检退出
 """
 import argparse
@@ -64,6 +65,7 @@ from save_slot_manager import TOTAL_SLOTS, slot_id_to_port  # noqa: E402
 
 # 网络层（V5 server_net 模块）与重放模块（--replay 激活才加载）
 import server_net                 # noqa: E402
+import ai_event_memory             # noqa: E402  registers commit-aware gameplay observers
 _replay = None
 
 
@@ -94,11 +96,26 @@ def _check_protocol_assets(encoder):
 
 
 def main(argv=None, *, launcher_arg_count=None):
-    import launch_settings
     raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args[:1] in (["capture"], ["--capture"]):
+        from capture_mode import main as capture_main
+        return capture_main(raw_args[1:])
+    import launch_settings
     if launcher_arg_count is None and raw_args[:1] == ['--supervised']:
         return launch_settings.run_supervised(raw_args[1:])
-    ap = argparse.ArgumentParser(description="V5 模块化服务器（MAIN 装配）")
+    ap = argparse.ArgumentParser(
+        description="V5 模块化服务器（MAIN 装配）",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "官服登录采集与转档\n"
+            "  python main.py capture --help\n"
+            "  python main.py capture --auto-tcp [--with-backhome]\n"
+            "  python main.py capture <上游地址> <上游端口> [--with-backhome]\n"
+            "  python main.py capture --import-file <文件.bin> --uid <本地UID>\n"
+            "自动 TCP 适用于以管理员身份运行的 Windows PC。\n"
+            "CDN 资源采集参数适用于正常启动服务。"
+        ),
+    )
     ap.add_argument("--supervised", action="store_true", help="放在首位，启用命令行托管和面板重启")
     ap.add_argument("--host-ip", default="", help="对外发布 IP（公网或局域网 IPv4，默认自动检测 LAN 地址）")
     ap.add_argument("--https-port", type=int, default=443, help="HTTPS SDK/区服端口（443 需管理员）")
@@ -121,21 +138,23 @@ def main(argv=None, *, launcher_arg_count=None):
     ap.add_argument("--replay", default="", metavar="素材目录",
                     help="激活重放模块并指定素材目录（如 archive/20260805_全流程_服务器2_蒂卡拉/complete_replay）")
     ap.add_argument("--frame-delay", type=float, default=0.0, help="登录帧间等待（秒，0 为关闭）")
+    ap.add_argument("--shuffle-login-frames", action="store_true",
+                    help="临时测试：将完整登录帧随机乱序发送（含 10201 和补发帧）")
     ap.add_argument("--frame-override", default="", help="覆盖帧 bin（改数据）")
     ap.add_argument("--battle-port", type=int, default=6105,
                     help="UDP 动态战斗服端口（0=禁用；sc_54007 下发给客户端）")
     ap.add_argument("--db", default=os.environ.get("ACCOUNT_DB_PATH", "account.db"),
                     help="指定挂载的数据库文件路径或名称 (默认: account.db)")
     ap.add_argument("--res-version", default="auto",
-                    help="资源选择预设：auto=各渠道默认（Windows可读本机PC清单），或原生构建号；精确方案用--resource-profile")
+                    help="资源选择预设：auto=使用已保存方案或随包默认，或指定原生构建号")
     ap.add_argument('--game-version', default='', help='缺少渠道信息时的业务默认版本；游戏连接按渠道及原生BASE独立判定')
     ap.add_argument('--resource-profile', action='append', default=[], metavar='渠道=方案',
-                    help='可重复指定 pc/ios/android=方案名称或短ID（支持中文）')
+                    help='可重复指定渠道=方案名称或短ID。本机清单已匹配的 Windows 服务端可指定 pc=auto')
     ap.add_argument('--list-resource-profiles', action='store_true', help='列出原生/派生清单名称与短ID并退出')
     ap.add_argument("--check-update", action="store_true", help="主动检查官方服务器最新版本及差异文件并退出")
     ap.add_argument("--sync-update", action="store_true", help="主动检查并下载官方最新版本资源与清单并退出")
     ap.add_argument("--client-assets-dir", default="",
-                    help="指定客户端 StreamingAssets 资源目录（用于自动版本探测，留空使用默认官方路径）")
+                    help="指定本机 PC 游戏安装目录（或该安装下的 StreamingAssets/Windows）。留空读取已有配置")
     ap.add_argument("--log-level", choices=["DEBUG", "INFO", "WARN", "ERROR"],
                     default=os.environ.get("LOG_LEVEL", "INFO").upper(),
                     help="设置服务端日志打印级别 (默认: INFO, 可选: DEBUG, INFO, WARN, ERROR)")
@@ -423,6 +442,7 @@ def main(argv=None, *, launcher_arg_count=None):
     _gws = None
     _srv = None
     _battle_srv = None
+    login_prewarm = None
     _shutting_down = False
 
     def _shutdown_server(signum=None):
@@ -434,6 +454,9 @@ def main(argv=None, *, launcher_arg_count=None):
             log(f"收到进程退出信号 ({signum})，正在安全停止服务...", module="MAIN")
         else:
             log("正在安全停止服务...", module="MAIN")
+
+        if login_prewarm is not None:
+            login_prewarm.close()
 
         try:
             event_bus.bus.emit(event_bus.Events.SERVER_SHUTDOWN, ctx=core, uid=None, shutdown_ts=int(time.time()))
@@ -546,7 +569,8 @@ def main(argv=None, *, launcher_arg_count=None):
     # 启动 game TCP 服务器（server_net 网络层）
     srv = server_net.start_game_server(
         args.game_port, core, db, _gen, _enc, _dec,
-        replay=replay_mod, material=material, frame_delay=args.frame_delay)
+        replay=replay_mod, material=material, frame_delay=args.frame_delay,
+        shuffle_login_frames=args.shuffle_login_frames)
     _srv = srv
     log(f"game TCP 监听 {args.game_port}", module="NET")
 
@@ -570,7 +594,9 @@ def main(argv=None, *, launcher_arg_count=None):
         srv.shutdown()
 
     launch_settings.configure(args, request_restart)
-    app = server_net.build_https_app(core, material, args.game_port, args.gw_port, host_ip=host_ip)
+    app = server_net.build_https_app(core, material, args.game_port, args.gw_port, host_ip=host_ip,
+                                     https_port=args.https_port, battle_port=args.battle_port,
+                                     start_time=server_start_ts)
     https_thread = threading.Thread(
         target=server_net.start_https, args=(app, args.https_port),
         kwargs={"http_port": args.http_port, "bind_ip": str(args.web_bind)}, daemon=True)
@@ -580,6 +606,18 @@ def main(argv=None, *, launcher_arg_count=None):
     curr_ver = res_version_manager.get_current_version()
     curr_cfg = res_version_manager.get_version_config(curr_ver)
     client_info = res_version_manager.get_detected_client_info()
+
+    if not args.replay:
+        try:
+            from login_prewarm import LoginPrewarm
+            login_prewarm = LoginPrewarm()
+            srv.login_prewarm = login_prewarm
+            login_prewarm.start(
+                target_db, get_slot_manager().registered_save_paths, curr_ver,
+                lambda msg, level: log(msg, level, module="LOGIN"),
+            )
+        except Exception as error:
+            log(f"登录预热启动失败，后续按需组帧: {error}", "WARN", module="LOGIN")
 
     print("=" * 64, flush=True)
     print(f"  [*] 深空之眼单机服务核心已启动：", flush=True)

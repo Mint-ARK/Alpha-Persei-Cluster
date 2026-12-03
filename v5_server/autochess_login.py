@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from account_db import savepoint_transaction
 from autochess_service import AutoChessService, AutoChessConst, OperationError
 from codec import encode
+from login_frame_order import LoginSnapshot, replace_login_group
 
 
 SNAPSHOT_COMMANDS = frozenset((89201, 89101, 89125))
@@ -43,18 +44,15 @@ def _cancel_orphaned_round(db, svc, uid, session, reason):
     return deepcopy(svc.cancel_game(SimpleNamespace(log=lambda *a: None), uid, 0))
 
 
-def prepare_login_frames(frames, db, uid, generator, policy, log):
-    """Return deduplicated login rows and their already encoded live payloads.
+def prepare_payloads(db, uid, policy, log=None):
+    """Build the account's live AutoChess login payloads in delivery order.
 
     89109 initializes the battle object consumed by the round-settle view.
     89113 unconditionally starts playback in AutoChessAction, so actions are
     deliberately sent only by launch/replay requests, never the login flood.
     """
-    first = next((i for i, row in enumerate(frames) if row[1] in OWNED_COMMANDS), None)
-    anchor = sum(row[1] not in OWNED_COMMANDS for row in frames[:first]) if first is not None else None
-    result = [row for row in frames if row[1] not in OWNED_COMMANDS]
     if not all(policy.allows(cmd) for cmd in SNAPSHOT_COMMANDS):
-        return result, {}
+        return {}
 
     svc = AutoChessService.get_instance(db)
     recovery_reason = None
@@ -83,6 +81,8 @@ def prepare_login_frames(frames, db, uid, generator, policy, log):
         payloads[89101] = (svc._build_empty_89101() if state == AutoChessConst.STATE_NONE
                            else svc._build_session_89101(session))
         if replay_info is not None:
+            if not policy.allows(89109):
+                raise RuntimeError('AutoChess login settlement requires sc_89109')
             payloads[89109] = encode('sc_89109', dict(result=0, replay_info=replay_info))
         # PREPARE_END may immediately request 89108 in Lua; prepare data first.
         payloads[89125] = encode('sc_89125', dict(game_type=0, state=state))
@@ -90,11 +90,13 @@ def prepare_login_frames(frames, db, uid, generator, policy, log):
         for cmd, payload in payloads.items():
             if not isinstance(payload, bytes) or (not payload and cmd != 89201):
                 raise RuntimeError(f'AutoChess live login payload sc_{cmd} is missing')
-        rows = [(0, cmd, generator.build_frame(cmd, b'')[:11], payload, 0, None)
-                for cmd, payload in payloads.items()]
-    if recovery_reason is not None:
+    if recovery_reason is not None and log is not None:
         log(f'[autochess] uid={uid} 旧在局记录缺少有效战报，已保留恢复记录并取消本局，未结算或发奖: {recovery_reason}', 'WARN')
-    marker = next((i for i, row in enumerate(result) if row[1] == 10201), len(result))
-    anchor = min(marker, anchor) if anchor is not None else marker
-    result[anchor:anchor] = rows
+    return payloads
+
+
+def prepare_login_frames(frames, db, uid, generator, policy, log):
+    payloads = prepare_payloads(db, uid, policy, log)
+    rows = [LoginSnapshot.generated(cmd, payload) for cmd, payload in payloads.items()]
+    result = replace_login_group(frames, OWNED_COMMANDS, 89201, rows, template_commands=SNAPSHOT_COMMANDS)
     return result, payloads

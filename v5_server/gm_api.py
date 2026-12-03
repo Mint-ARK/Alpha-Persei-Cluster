@@ -15,6 +15,7 @@ import time
 import json
 import shutil
 import re
+import tempfile
 from flask import Blueprint, current_app, request, jsonify, Response, g, has_request_context
 
 # 确保 v5_server 内部模块导入正常
@@ -62,7 +63,8 @@ def _bind_save_request():
         return None
     import gm_save_scope
     try:
-        if request.path != '/api/gm/system/launch_config' and request.endpoint != 'gm_api.post_delete_save':
+        if (request.path != '/api/gm/system/launch_config'
+                and request.endpoint not in ('gm_api.post_delete_save', 'gm_api.post_rename_save')):
             gm_save_scope.bind()
         if not request.path.startswith(('/api/gm/system/', '/api/gm/saves')) and request.path != '/api/gm/res_version':
             import account_db
@@ -97,7 +99,8 @@ _context = {
 }
 
 
-def init_gm_api(core=None, game_port=8105, gw_port=8102, host_ip=None):
+def init_gm_api(core=None, game_port=8105, gw_port=8102, host_ip=None, *,
+                https_port=None, battle_port=None, start_time=None):
     """初始化 GM API 全局运行上下文。"""
     global _context, DEFAULT_UID
     import generator
@@ -110,6 +113,9 @@ def init_gm_api(core=None, game_port=8105, gw_port=8102, host_ip=None):
         _context["gw_port"] = gw_port
     if host_ip:
         _context["host_ip"] = host_ip
+    _context.update(https_port=https_port, battle_port=battle_port)
+    if start_time is not None:
+        _context["start_time"] = start_time
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +302,8 @@ def get_save_catalog():
     import gm_save_scope
     from dataclasses import asdict
     from save_presets import PRESET_SLOTS
-    return ok(dict(saves=gm_save_scope.catalog(), presets=[dict(key=p.key, title=p.title, options=asdict(p.options))
+    return ok(dict(server_pid=os.getpid(), saves=gm_save_scope.catalog(),
+                   presets=[dict(key=p.key, title=p.title, options=asdict(p.options))
                    for p in PRESET_SLOTS.values()]))
 
 
@@ -325,6 +332,19 @@ def post_delete_save():
         return err(GMErrorCode.SERVICE_ERROR, '存档回收未完成，请刷新存档列表并检查服务端日志')
 
 
+@gm_bp.post('/saves/rename')
+def post_rename_save():
+    import sqlite3
+    import gm_save_scope
+    try:
+        return ok(gm_save_scope.rename(request.get_json(silent=True)), msg='存档已重命名')
+    except (ValueError, FileExistsError) as exc:
+        return err(GMErrorCode.PARAM_INVALID, str(exc))
+    except (OSError, RuntimeError, sqlite3.Error):
+        current_app.logger.exception('存档重命名失败')
+        return err(GMErrorCode.SERVICE_ERROR, '存档重命名未完成，请刷新存档列表并检查服务端日志')
+
+
 @gm_bp.route('/aichat/apis', methods=['GET', 'POST'])
 def manage_save_apis():
     import ai_api_profiles
@@ -340,8 +360,10 @@ def manage_save_apis():
 def get_overview_status():
     """【只读通道】获取服务端整体运行状态、在线统计与基础配置。"""
     try:
+        from server_net import HTTPS_STATE_KEY, get_online_uids
         reader = get_reader()
         ctx = dict(_context)
+        ctx['sdk_state'] = current_app.config.get(HTTPS_STATE_KEY, 'unknown')
         ctx["default_uid"] = getattr(g, 'gm_save_uid', DEFAULT_UID)
         ctx["capture_enabled"] = cdn_proxy.is_capture_enabled() if cdn_proxy else False
         ctx["cdn_mode"] = cdn_proxy.get_capture_mode() if cdn_proxy else "off"
@@ -351,12 +373,15 @@ def get_overview_status():
             ctx["res_version_config"] = res_version_manager.get_version_config()
         except Exception:
             pass
+        mounted_db = get_db()
+        selected_path = getattr(mounted_db, 'path', None)
+        ctx['online_users'] = len(get_online_uids(selected_path)) if selected_path else None
+        ctx['game_connected'] = bool(get_online_uids())
         data = reader.get_overview_view(ctx)
         if isinstance(data, dict):
             data['cdn_mode'] = ctx.get('cdn_mode', 'off')
-            data["res_version"] = ctx.get("res_version", "229")
+            data["res_version"] = ctx.get("res_version")
             data["res_version_config"] = ctx.get("res_version_config", {})
-            mounted_db = get_db()
             owner = mounted_db.get_system_config('save.owner_uid') if mounted_db is not None else ''
             data['save_owner_uid'] = int(owner) if owner else None
         return ok(data)
@@ -960,51 +985,30 @@ def _load_gm_mail_history(uid=None):
         with open(GM_MAIL_HISTORY_FILE, "r", encoding="utf-8") as f:
             raw = json.load(f)
             if isinstance(raw, list):
-                if uid and int(uid) != DEFAULT_UID:
-                    return [r for r in raw if int(r.get("uid", 0)) == int(uid)]
-                return raw
+                return [r for r in raw if isinstance(r, dict) and str(r.get("uid")) == str(uid)]
     except Exception:
         pass
     return []
 
 
-def _append_gm_mail_history(record):
-    try:
-        data_dir = os.path.dirname(GM_MAIL_HISTORY_FILE)
-        os.makedirs(data_dir, exist_ok=True)
-        history = []
-        if os.path.exists(GM_MAIL_HISTORY_FILE):
-            with open(GM_MAIL_HISTORY_FILE, "r", encoding="utf-8") as f:
-                raw = json.load(f)
-                if isinstance(raw, list):
-                    history = raw
-        history.insert(0, record)
-        history = history[:200]  # 保留最近 200 条
-        with open(GM_MAIL_HISTORY_FILE, "w", encoding="utf-8") as f:
-            json.dump(history, f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        print(f"[GM] 写入 gm_mail_history.json 异常: {e}")
-
-
 @gm_bp.route("/mail/history", methods=["GET"])
 def get_mail_history():
-    """【只读通道】读取 GM 邮件专有审计历史记录与测试库当前信箱列表。"""
+    """【只读通道】读取邮件派发历史与当前信箱列表。"""
     uid_arg = request.args.get("uid")
     uid, err_msg = _parse_uid(uid_arg, default=DEFAULT_UID)
     if err_msg:
         return err(GMErrorCode.PARAM_INVALID, err_msg)
 
-    # 1. 优先读取专有配置文件
-    gm_history = _load_gm_mail_history(uid)
-
-    # 2. 读取测试库 mail 表真实信箱状态（作为补充/兜底）
     reader = get_reader()
+    from mail_service import read_mail_dispatch_history
+    history = read_mail_dispatch_history(reader, uid)
     db_data = reader.get_mail_history_view(uid)
 
     return ok({
         "uid": uid,
-        "total": len(gm_history) if gm_history else db_data.get("total", 0),
-        "history": gm_history,
+        "total": len(history) if history else db_data.get("total", 0),
+        "history": history,
+        "legacy_history": _load_gm_mail_history(uid),
         "db_mails": db_data.get("mails", []),
     })
 
@@ -1042,28 +1046,15 @@ def post_send_mail():
     if not isinstance(attachments, list):
         return err(GMErrorCode.PARAM_INVALID, "attachments 附件必须为数组列表")
 
-    # 规范化附件列表，随后用目标存档的物品配置校验。
-    norm_attachments = []
-    for it in attachments:
-        if isinstance(it, dict):
-            aid = int(it.get("id") or it.get("item_id") or 0)
-            anum = int(it.get("number") or it.get("count") or it.get("num") or 0)
-            if aid > 0 and anum > 0:
-                norm_attachments.append({
-                    "id": aid,
-                    "name": str(it.get("name") or ""),
-                    "number": anum
-                })
-        elif isinstance(it, (list, tuple)) and len(it) >= 2:
-            aid, anum = int(it[0]), int(it[1])
-            if aid > 0 and anum > 0:
-                norm_attachments.append({"id": aid, "name": "", "number": anum})
+    from mail_service import gm_mail_attachment_restriction, normalize_mail_attachments
+    try:
+        norm_attachments = normalize_mail_attachments(attachments)
+    except (TypeError, ValueError, OverflowError):
+        return err(GMErrorCode.PARAM_INVALID, "附件 ID 和数量须为整数")
 
     db, err_resp = _require_user(uid)
     if err_resp:
         return err_resp
-
-    from mail_service import gm_mail_attachment_restriction
 
     for item in norm_attachments:
         reason = gm_mail_attachment_restriction(db, item["id"])
@@ -1071,69 +1062,26 @@ def post_send_mail():
             return err(GMErrorCode.PARAM_INVALID, reason)
 
     now_ts = int(time.time())
-    now_str = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now_ts))
+    try:
+        mid = db.send_gm_mail(uid, title, content, norm_attachments, sender=sender)
+    except Exception as e:
+        return err(GMErrorCode.DB_EXEC_FAILED, f"发送邮件异常: {e}")
 
-    if hasattr(db, "send_gm_mail"):
-        try:
-            mid = db.send_gm_mail(uid, title, content, norm_attachments, sender=sender)
-            record = {
-                "id": int(now_ts * 1000),
-                "mail_id": mid,
-                "uid": uid,
-                "sender": sender,
-                "title": title,
-                "content": content,
-                "attachments": norm_attachments,
-                "attachments_count": len(norm_attachments),
-                "sent_at": now_ts,
-                "sent_at_str": now_str,
-                "status": "已入库"
-            }
-            _append_gm_mail_history(record)
-
-            # 主动向在线游戏长连接推送邮件红点通知帧 sc_30001
-            pushed = False
-            try:
-                import server_net
-                pushed = bool(server_net.push_mail_notice(uid, expected_db=db))
-            except Exception as _pe:
-                print(f"[GM] 推送邮件通知异常: {_pe}")
-
-            msg = "邮件发送成功" + (" (已即时推送到在线客户端)" if pushed else "")
-            return ok({
-                "mail_id": mid,
-                "uid": uid,
-                "sender": sender,
-                "title": title,
-                "attachments_count": len(norm_attachments),
-                "sent_at": now_ts,
-                "pushed": pushed,
-            }, msg=msg)
-        except Exception as e:
-            return err(GMErrorCode.DB_EXEC_FAILED, f"发送邮件异常: {e}")
-
-    record = {
-        "id": int(now_ts * 1000),
-        "mail_id": 99999,
+    pushed = False
+    try:
+        import server_net
+        pushed = bool(server_net.push_mail_notice(uid, expected_db=db))
+    except Exception as exc:
+        print(f"[GM] 推送邮件通知异常: {exc}")
+    return ok({
+        "mail_id": mid,
         "uid": uid,
         "sender": sender,
         "title": title,
-        "content": content,
-        "attachments": norm_attachments,
         "attachments_count": len(norm_attachments),
         "sent_at": now_ts,
-        "sent_at_str": now_str,
-        "status": "已模拟发送"
-    }
-    _append_gm_mail_history(record)
-
-    return ok({
-        "mail_id": 99999,
-        "uid": uid,
-        "sender": sender,
-        "title": title,
-        "pushed": False,
-    }, msg="邮件已模拟发送")
+        "pushed": pushed,
+    }, msg="邮件发送成功" + (" (已即时推送到在线客户端)" if pushed else ""))
 
 
 # ===========================================================================
@@ -1488,6 +1436,15 @@ def get_aichat_history():
         db=db,
         sqlite_messages=data.get("messages", []),
     )
+    from ai_chat_stickers import sticker_catalog, sticker_icon_url
+    for message in merged["messages"]:
+        if message.get("message_type") == 2:
+            sticker_id = message["sticker_id"]
+            sticker = sticker_catalog().get(sticker_id)
+            if sticker:
+                message.update(sticker_name=sticker["name"], sticker_icon_url=sticker_icon_url(sticker_id))
+    from ai_activity import decorate_history
+    decorate_history(db, uid, merged["messages"])
     data.update({
         "messages": merged["messages"],
         "history": merged["messages"],
@@ -1498,6 +1455,58 @@ def get_aichat_history():
         "history_warnings": merged["warnings"],
     })
     return ok(data)
+
+
+@gm_bp.get("/aichat/activity")
+def get_aichat_activity():
+    uid, parse_err = _parse_uid(request.args.get("uid"), default=None)
+    if parse_err:
+        return err(GMErrorCode.PARAM_INVALID, parse_err)
+    db, err_resp = _require_user(uid)
+    if err_resp:
+        return err_resp
+    from ai_activity import activity
+    return ok(activity(db, uid))
+
+
+@gm_bp.post("/aichat/activity/read")
+def post_aichat_activity_read():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return err(GMErrorCode.PARAM_INVALID, "请求体必须为有效 JSON 对象")
+    uid, parse_err = _parse_uid(body.get("uid"), default=None)
+    if parse_err:
+        return err(GMErrorCode.PARAM_INVALID, parse_err)
+    char_id, parse_err = _parse_positive_int(body.get("char_id"), "char_id")
+    if parse_err:
+        return err(GMErrorCode.PARAM_INVALID, parse_err)
+    through, parse_err = _parse_positive_int(body.get("through_msg_id"), "through_msg_id")
+    if parse_err or through > (1 << 53) - 1:
+        return err(GMErrorCode.PARAM_INVALID, parse_err or "through_msg_id 超出允许范围")
+    db, err_resp = _require_user(uid)
+    if err_resp:
+        return err_resp
+    if not db.get_ai_character(char_id):
+        return err(GMErrorCode.NOT_FOUND, f"未找到修正者 char_id={char_id}")
+    from ai_activity import activity, mark_activity_read
+    marked = mark_activity_read(db, uid, char_id, through)
+    return ok({**activity(db, uid), "marked": marked})
+
+
+@gm_bp.route("/aichat/stickers", methods=["GET"])
+def get_aichat_stickers():
+    """Return the native stickers sendable from the selected save."""
+    uid, parse_err = _parse_uid(request.args.get("uid"), default=None)
+    if parse_err:
+        return err(GMErrorCode.PARAM_INVALID, parse_err)
+    db, err_resp = _require_user(uid)
+    if err_resp:
+        return err_resp
+    from ai_chat_stickers import available_stickers, sticker_icon_url
+    return ok({"stickers": [
+        {**sticker, "icon_url": sticker_icon_url(sticker_id)}
+        for sticker_id, sticker in sorted(available_stickers(db, uid).items())
+    ]})
 
 
 @gm_bp.route("/aichat/stats", methods=["GET"])
@@ -1571,6 +1580,61 @@ def post_aichat_test_connection():
         return err(GMErrorCode.SERVICE_ERROR, f"Provider [{res.get('provider')}] 连接诊断异常", data=res)
 
 
+@gm_bp.route('/aichat/test_chat', methods=['POST'])
+def post_aichat_test_chat():
+    """Read the saved API selection and run a stateless model request."""
+    req = request.get_json(silent=True)
+    if not isinstance(req, dict) or set(req) - {'profile_id', 'content', 'thinking_enabled'}:
+        return err(GMErrorCode.PARAM_INVALID, '试聊需要已保存的 API 配置 ID 和一条测试消息')
+    profile_id, content = req.get('profile_id'), req.get('content')
+    if 'thinking_enabled' in req and type(req['thinking_enabled']) is not bool:
+        return err(GMErrorCode.PARAM_INVALID, 'thinking_enabled 须为布尔值')
+    if not isinstance(profile_id, str) or not profile_id.strip():
+        return err(GMErrorCode.PARAM_INVALID, '请选择已保存的 API 配置')
+    if not isinstance(content, str) or not content.strip() or len(content) > 4000:
+        return err(GMErrorCode.PARAM_INVALID, '测试消息须为 1 至 4000 个字符')
+    import ai_api_profiles
+    import ai_bot_service
+    try:
+        cfg = ai_api_profiles.resolve(get_reader(), profile_id=profile_id)
+    except ValueError as exc:
+        return err(GMErrorCode.PARAM_INVALID, str(exc))
+    if 'thinking_enabled' in req:
+        cfg['thinking_enabled'] = req['thinking_enabled']
+    result = ai_bot_service.test_plain_chat(content, cfg)
+    if result['success']:
+        return ok(result)
+    from logger import log
+    log(f"独立试聊失败 model={result['model']} elapsed_ms={result['latency_ms']}: {result['error']}",
+        level="WARN", module="AIBOT")
+    return err(GMErrorCode.SERVICE_ERROR, result['error'], data=result)
+
+
+@gm_bp.route('/aichat/models', methods=['GET', 'POST'])
+def get_aichat_models():
+    import ai_api_profiles
+    import ai_bot_service
+
+    params = request.args if request.method == 'GET' else request.get_json(silent=True)
+    if not isinstance(params, dict) or set(params) - {'profile_id'}:
+        return err(GMErrorCode.PARAM_INVALID, '模型清单只接受已保存的 API 配置 ID')
+    profile_id = params.get('profile_id')
+    if profile_id is not None and (not isinstance(profile_id, str) or not profile_id.strip()):
+        return err(GMErrorCode.PARAM_INVALID, 'API 配置 ID 无效')
+    try:
+        cfg = ai_api_profiles.resolve(get_reader(), profile_id=profile_id)
+        if not cfg.get('api_profile_id'):
+            raise ValueError('当前存档尚未配置 API，请先保存一组配置')
+        data = dict(profile_id=cfg['api_profile_id'], provider=cfg['provider'], models=ai_bot_service.list_models(cfg))
+        response, status = ok(data)
+        response.headers['Cache-Control'] = 'no-store'
+        return response, status
+    except ValueError as exc:
+        return err(GMErrorCode.PARAM_INVALID, str(exc))
+    except ai_bot_service.ModelListError as exc:
+        return err(GMErrorCode.SERVICE_ERROR, str(exc))
+
+
 @gm_bp.route("/aichat/leaderboards", methods=["GET"])
 def get_aichat_leaderboards():
     """【评测榜单】获取第三方客观大模型 Chat 与写作评测榜单数据及缓存。"""
@@ -1592,9 +1656,12 @@ def post_aichat_leaderboards_refresh():
 @gm_bp.route("/aichat/chat", methods=["POST"])
 def post_aichat_message():
     """【交互通道】与指定修正者进行基于真实人设 Prompt 的同步互动，支持降级兜底与持久化。"""
+    started_at = time.monotonic()
     req = request.get_json(silent=True)
     if not isinstance(req, dict):
         return err(GMErrorCode.PARAM_INVALID, "请求体必须为有效 JSON 对象")
+    if "thinking_enabled" in req and type(req["thinking_enabled"]) is not bool:
+        return err(GMErrorCode.PARAM_INVALID, "thinking_enabled 须为布尔值")
 
     uid, parse_err = _parse_uid(req.get("uid"), default=None)
     if parse_err:
@@ -1618,7 +1685,18 @@ def post_aichat_message():
             if matched:
                 char_id = matched["char_id"]
 
-    content = str(req.get("content", "")).strip()
+    message_type = req.get("message_type", 1)
+    if type(message_type) is not int or message_type not in (1, 2):
+        return err(GMErrorCode.PARAM_INVALID, "message_type 必须是 1（文本）或 2（表情）")
+    sticker_id = None
+    if message_type == 2:
+        from ai_chat_stickers import available_stickers, sticker_content
+        sticker_id = req.get("sticker_id")
+        if type(sticker_id) is not int or sticker_id not in available_stickers(db, uid):
+            return err(GMErrorCode.PARAM_INVALID, "该表情不存在或当前存档尚未解锁")
+        content = sticker_content(sticker_id)
+    else:
+        content = str(req.get("content", "")).strip()
     if not content:
         return err(GMErrorCode.PARAM_INVALID, "消息内容 content 不能为空")
     if len(content) > 4000:
@@ -1633,13 +1711,25 @@ def post_aichat_message():
         return err(GMErrorCode.PARAM_INVALID, "当前角色没有对应的人格提示词，请先在面板配置专属人设")
 
     import ai_bot_service
+    from logger import log
     try:
-        res = ai_bot_service.chat_sync(uid, char_id, content, db)
+        options = {"sticker_id": sticker_id} if sticker_id is not None else {}
+        if "thinking_enabled" in req:
+            options["thinking_enabled"] = req["thinking_enabled"]
+        res = ai_bot_service.chat_sync(uid, char_id, content, db, **options,
+                                      started_at=started_at,
+                                      log_fn=lambda message, level: log(message, level, uid=uid, module="AIBOT"))
     except Exception:
         return err(GMErrorCode.SERVICE_ERROR, "对话执行失败，请查看服务日志")
 
     if not res.get("success"):
         return err(GMErrorCode.SERVICE_ERROR, res.get("error", "对话执行失败"))
+
+    if sticker_id is not None:
+        if not res.get("user_msg_id"):
+            return err(GMErrorCode.PARAM_INVALID, "当前角色没有对应的人格提示词")
+        import server_net
+        server_net.push_pending_ai_stickers(uid, db)
 
     return ok({
         "char_id": res["char_id"],
@@ -1656,7 +1746,47 @@ def post_aichat_message():
         "timestamp": res["timestamp"],
         "history_source": res.get("history_source", "sqlite"),
         "prompt_context_version": res.get("prompt_context_version", 0),
+        "input_mode": res.get("input_mode", "text"),
+        "vision_fallback": res.get("vision_fallback", False),
+        "thinking_enabled": res.get("thinking_enabled"),
+        "usage": res.get("usage"),
+        "mail_tool": res.get("mail_tool"),
+        "mail_records": res.get("mail_records", []),
+        "tool_trace": res.get("tool_trace", []),
     }, msg="回复已生成并持久化落库")
+
+
+@gm_bp.get("/aichat/context")
+@gm_bp.post("/aichat/compact")
+def aichat_context():
+    started_at = time.monotonic()
+    compact = request.method == "POST"
+    args = request.get_json(silent=True) if compact else request.args
+    if args is None or (compact and not isinstance(args, dict)):
+        return err(GMErrorCode.PARAM_INVALID, "请求体必须为有效 JSON 对象")
+    uid, parse_err = _parse_uid(args.get("uid"), default=None)
+    if parse_err:
+        return err(GMErrorCode.PARAM_INVALID, parse_err)
+    char_id, parse_err = _parse_positive_int(args.get("char_id"), "char_id")
+    if parse_err:
+        return err(GMErrorCode.PARAM_INVALID, parse_err)
+    db, err_resp = _require_user(uid)
+    if err_resp:
+        return err_resp
+    char_info = db.get_ai_character(char_id)
+    if not char_info:
+        return err(GMErrorCode.NOT_FOUND, f"未找到修正者 char_id={char_id}")
+    import ai_bot_service
+    try:
+        data = (ai_bot_service.compact_chat(db, uid, char_info, started_at=started_at) if compact
+                else ai_bot_service.get_chat_context(db, uid, char_info))
+        return ok(data)
+    except ValueError as exc:
+        return err(GMErrorCode.PARAM_INVALID, str(exc))
+    except TimeoutError as exc:
+        return err(GMErrorCode.SERVICE_ERROR, str(exc))
+    except Exception:
+        return err(GMErrorCode.SERVICE_ERROR, "上下文压缩失败，当前上下文保持原样" if compact else "无法读取当前上下文用量")
 
 
 @gm_bp.route("/aichat/clear_history", methods=["POST"])
@@ -1935,21 +2065,28 @@ def post_backup_db():
     db = get_db()
     db_file = getattr(db, 'path', os.path.join(base_dir, "account.db"))
     backup_dir = os.path.join(base_dir, "db_backup")
-    os.makedirs(backup_dir, exist_ok=True)
-
-    timestamp = time.strftime("%Y%m%d_%H%M%S")
-    backup_filename = f"account_backup_gm_api_{timestamp}.db"
-    dest_path = os.path.join(backup_dir, backup_filename)
 
     if not os.path.isfile(db_file):
         return err(GMErrorCode.NOT_FOUND, f"源数据库文件 [{os.path.basename(db_file)}] 不存在")
 
     try:
-        shutil.copy2(db_file, dest_path)
+        os.makedirs(backup_dir, exist_ok=True)
+        timestamp = time.strftime("%Y%m%d_%H%M%S")
+        prefix = f".account_backup_gm_api_{timestamp}_"
+        with tempfile.TemporaryDirectory(dir=backup_dir, prefix=prefix, ignore_cleanup_errors=True) as staging_dir:
+            # The private directory reserves this name until the copy is published.
+            backup_filename = os.path.basename(staging_dir)[1:] + ".db"
+            dest_path = os.path.join(backup_dir, backup_filename)
+            staged_path = os.path.join(staging_dir, "snapshot.partial")
+            shutil.copy2(db_file, staged_path)
+            size_bytes = os.path.getsize(staged_path)
+            if os.path.lexists(dest_path):
+                raise FileExistsError(f"备份文件 [{backup_filename}] 已存在")
+            os.replace(staged_path, dest_path)
         return ok({
             "backup_filename": backup_filename,
             "backup_path": dest_path,
-            "size_bytes": os.path.getsize(dest_path),
+            "size_bytes": size_bytes,
             "timestamp": timestamp,
         }, msg="数据库快照备份成功")
     except Exception as e:
@@ -2087,6 +2224,8 @@ def resource_manifest_operation(action):
             return ok(resource_distribution.generate_profile(body), msg='副本已生成，尚未应用')
         if action == 'remove':
             return ok(resource_distribution.remove_profile(body.get('id')), msg='副本已从分发移除')
+        if action == 'delete':
+            return ok(resource_distribution.delete_manifest(body), msg='清单删除操作已完成')
         if action == 'restore':
             return ok(resource_distribution.restore_profile(body.get('id')), msg='副本已恢复，尚未应用')
         return err(GMErrorCode.PARAM_INVALID, '未知的清单管理操作')
@@ -2094,6 +2233,92 @@ def resource_manifest_operation(action):
         return err(GMErrorCode.PARAM_INVALID, str(error))
     except Exception as error:
         return err(GMErrorCode.SERVICE_ERROR, f'清单操作失败: {error}')
+
+
+@gm_bp.route("/system/login_frames", defaults={"cmd": None}, methods=["GET"])
+@gm_bp.route("/system/login_frames/<int:cmd>", methods=["GET", "POST"])
+def login_frame_configuration(cmd):
+    import login_frame_settings as settings
+
+    if cmd is not None and cmd not in settings.FRAME_NAMES:
+        return err(GMErrorCode.NOT_FOUND, "该登录帧没有登记可编辑配置", status_code=404)
+    if request.method == "POST":
+        body = request.get_json(silent=True)
+        try:
+            if isinstance(body, dict) and body.keys() == {"payload"}:
+                raw = settings.encode_override(cmd, body["payload"])
+            elif isinstance(body, dict) and body.keys() == {"reset"} and body["reset"] is True:
+                raw = ""
+            else:
+                raise ValueError("提交 payload 对象或 reset=true")
+        except (TypeError, ValueError) as exc:
+            return err(GMErrorCode.PARAM_INVALID, str(exc), status_code=400)
+        try:
+            db = get_db()
+            if db is None:
+                return err(GMErrorCode.DB_NOT_READY, "存档数据库未就绪", status_code=503)
+            uid, _ = _parse_uid(None)
+            return ok(settings.save_override(db, cmd, raw, uid=uid))
+        except Exception:
+            current_app.logger.exception("保存登录帧配置失败 sc_%s", cmd)
+            return err(GMErrorCode.DB_EXEC_FAILED, "登录帧配置写入失败", status_code=500)
+
+    commands = settings.FRAME_NAMES if cmd is None else (cmd,)
+    try:
+        query = get_reader().query_strict
+        overrides = settings.load_overrides(query, commands)
+        if cmd is not None:
+            uid, _ = _parse_uid(None)
+            return ok(settings.describe(cmd, overrides.get(cmd), query=query, uid=uid))
+        return ok({"frames": [{"cmd": key, "name": name, "overridden": key in overrides}
+                              for key, name in settings.FRAME_NAMES.items()]})
+    except Exception:
+        current_app.logger.exception("读取登录帧配置失败")
+        return err(GMErrorCode.SERVICE_ERROR, "登录帧配置读取失败", status_code=500)
+
+
+@gm_bp.route("/account/login_frames/<int:cmd>", methods=["GET", "POST"])
+def account_login_frame_preferences(cmd):
+    from core import OperationError
+    from peripheral_service import PeripheralService
+
+    if cmd not in (21001, 32011):
+        return err(GMErrorCode.NOT_FOUND, "该登录帧没有登记账号偏好", status_code=404)
+    body = request.get_json(silent=True) if request.method == "POST" else {}
+    if not isinstance(body, dict):
+        return err(GMErrorCode.PARAM_INVALID, "请求体必须为 JSON 对象", status_code=400)
+    uid, error = _parse_uid(body.get("uid", request.args.get("uid")))
+    if error:
+        return err(GMErrorCode.PARAM_INVALID, error, status_code=400)
+    if request.method == "POST":
+        payload = body.get("payload")
+        fields = {"setting"} if cmd == 21001 else {"poster_background_id", "sub_poster_background"}
+        if not isinstance(payload, dict) or payload.keys() != fields:
+            return err(GMErrorCode.PARAM_INVALID, "账号偏好字段无效", status_code=400)
+    try:
+        db = get_db()
+        if db is None:
+            return err(GMErrorCode.DB_NOT_READY, "存档数据库未就绪", status_code=503)
+        if not db.get("users", uid):
+            return err(GMErrorCode.USER_NOT_FOUND, "当前存档没有该账号", status_code=404)
+        service = PeripheralService(db)
+        if request.method == "POST":
+            with db.transaction():
+                if cmd == 21001:
+                    service.set_reminder_settings(uid, payload["setting"])
+                else:
+                    service.set_special_scene_view(uid, payload["poster_background_id"],
+                                                   payload["sub_poster_background"])
+        if cmd == 21001:
+            result = {"setting": service.get_reminder_settings(uid)}
+        else:
+            result = {"sub_poster_background_list": service.get_special_scene_views(uid)}
+        return ok({"uid": uid, "cmd": cmd, "payload": result})
+    except OperationError as exc:
+        return err(GMErrorCode.PARAM_INVALID, str(exc), status_code=400)
+    except Exception:
+        current_app.logger.exception("登录帧账号偏好处理失败 sc_%s", cmd)
+        return err(GMErrorCode.SERVICE_ERROR, "登录帧账号偏好处理失败", status_code=500)
 
 
 @gm_bp.route("/system/resource_download_settings", methods=["GET", "POST"])
@@ -2286,10 +2511,13 @@ def resource_download_queue_settings():
 def resource_download_queue_catalogue():
     try:
         import cdn_proxy
-        from cdn_download_index import saved_main_manifests
-        return ok(dict(files=[dict(platform=platform, filename=name)
-                             for platform in ('android', 'ios', 'pc')
-                             for name in saved_main_manifests(os.path.join(cdn_proxy.DEFAULT_STATIC_DIR, platform))]))
+        from cdn_download_index import saved_main_manifests, voice_manifest_status
+        files = []
+        for platform in ('android', 'ios', 'pc'):
+            folder = os.path.join(cdn_proxy.DEFAULT_STATIC_DIR, platform)
+            files.extend(dict(platform=platform, filename=name, voice_status=voice_manifest_status(folder, name))
+                         for name in saved_main_manifests(folder))
+        return ok(dict(files=files))
     except Exception as error:
         return err(GMErrorCode.SERVICE_ERROR,f'读取清单目录失败: {error}')
 
@@ -3002,11 +3230,37 @@ def post_reset_cycle(kind):
 
 def _launch_config_response(replays):
     import launch_settings
+    from res_version_manager import get_detected_client_info
     return launch_settings.status() | dict(
         available_replays=replays,
         has_replay_material=bool(replays),
         detected_host_ip=_context.get('host_ip', '127.0.0.1'),
+        windows_client_paths=os.name == 'nt',
+        detected_client_dir=get_detected_client_info().get('game_dir', '') if os.name == 'nt' else '',
     )
+
+
+@gm_bp.post('/system/client_installation')
+def inspect_client_installation():
+    from res_version_manager import detect_client_resource_version, find_client_installations
+
+    if os.name != 'nt':
+        return err(GMErrorCode.PARAM_INVALID, '此服务端不支持 Windows 本机游戏目录探测')
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return err(GMErrorCode.PARAM_INVALID, '客户端安装目录参数无效')
+    try:
+        if body.get('scan_shortcuts') is True:
+            return ok(dict(installations=find_client_installations()))
+        path = body.get('path')
+        if not isinstance(path, str):
+            return err(GMErrorCode.PARAM_INVALID, '请指定游戏安装目录')
+        info = detect_client_resource_version(path, installed_only=True, remember=False)
+        if info['detected']:
+            return ok(dict(installations=[info]))
+        return err(GMErrorCode.PARAM_INVALID, info['detail'])
+    except (OSError, ValueError) as exc:
+        return err(GMErrorCode.PARAM_INVALID, str(exc))
 
 
 @gm_bp.get('/system/launch_config')

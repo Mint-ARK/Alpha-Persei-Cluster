@@ -37,6 +37,8 @@ class StageService:
         self.stages = self.meta.get("stages", {})
         self.client_chapters = self.meta.get("client_chapters", {})
         self.active_activity_ids = set(self.meta.get("active_activity_ids", []))
+        with open(os.path.join(BASE_DIR, "resource_stage_unlock.json"), encoding="utf-8") as source:
+            self.resource_stage_unlock = {int(stage_id): rules for stage_id, rules in json.load(source).items()}
 
     @classmethod
     def get_instance(cls, db=None):
@@ -138,14 +140,16 @@ class StageService:
             return 1, [1, 1, 1], False
 
         sid = int(stage_id)
-        from new_player_service import enabled, stage_available
-        if enabled(self.db,uid):
-            if not self.db._in_txn():
-                with self.db.transaction():
-                    return self.pass_stage(uid,sid,win_stars=win_stars,times=times)
-            if not stage_available(self.db,uid,sid):
-                raise ValueError('关卡尚未解锁')
         meta_info = self.stages.get(str(sid)) or self.stages.get(sid) or {}
+        from new_player_service import enabled, stage_available
+        fresh = enabled(self.db, uid)
+        chapter = self.chapters.get(str(meta_info.get('chapter_id')), {})
+        captured_tower = chapter.get('type') == 7 and self.db.get_system_config('save.profile') == 'capture_import_v1'
+        if (fresh or captured_tower) and not self.db._in_txn():
+            with self.db.transaction():
+                return self.pass_stage(uid, sid, win_stars=win_stars, times=times)
+        if fresh and not stage_available(self.db, uid, sid):
+            raise ValueError('关卡尚未解锁')
         cat = meta_info.get("category", "")
         max_star = meta_info.get("max_star", 3)
         table = "stage_sub" if cat in ("SUB_PLOT", "CHESS_STORY") else "chapter"
@@ -252,7 +256,7 @@ class StageService:
 
     # ==================== 3. 网络分发总线生成器 ====================
 
-    def get_plot_downframe_list(self, uid):
+    def get_plot_downframe_list(self, uid, *, db=None):
         """
         生成 sc_24009 (user_chapter_list) 专属数据帧。
         严格确保：
@@ -260,7 +264,8 @@ class StageService:
         2. 彻底杜绝日常本、刻印本混入引发客户端 InitPlotData 空引用；
         3. 查询使用各关卡对应存储域的完成记录，缺行输出零进度。
         """
-        if not self.db:
+        db = self.db if db is None else db
+        if not db:
             return []
 
         # 收集所有合法的章节关卡 ID (来自 ChapterCfg section_id_list)
@@ -292,8 +297,8 @@ class StageService:
                     seen.add(sid)
 
         # 3. 批量查询玩家进度 (chapter 表与 stage_sub 表联合索引)
-        ch_rows = self.db.query("SELECT id, clear_times, star_list FROM chapter WHERE uid=?", (uid,))
-        sub_rows = self.db.query("SELECT id, clear_times, star_list FROM stage_sub WHERE uid=?", (uid,))
+        ch_rows = db.query("SELECT id, clear_times, star_list FROM chapter WHERE uid=?", (uid,))
+        sub_rows = db.query("SELECT id, clear_times, star_list FROM stage_sub WHERE uid=?", (uid,))
         
         prog_map = {}
         for r in (ch_rows or []):
@@ -315,10 +320,10 @@ class StageService:
 
         out_list = []
         from new_player_service import enabled, StageAvailabilitySnapshot
-        fresh_save=enabled(self.db,uid)
+        fresh_save=enabled(db,uid)
         available = None
         if fresh_save:
-            available = StageAvailabilitySnapshot(self.db,uid,chapter_rows=ch_rows,
+            available = StageAvailabilitySnapshot(db,uid,chapter_rows=ch_rows,
                                                   sub_rows=sub_rows).available_stage_ids()
         for sid in all_stage_ids:
             if available is not None and sid not in available:
@@ -332,25 +337,28 @@ class StageService:
 
         return out_list
 
-    def get_resource_downframe_list(self, uid):
+    def get_resource_downframe_list(self, uid, *, db=None):
         """
         生成 sc_25009 (daily_battle_list) 专属数据帧。
         严格限制在日常本、刻印本区间（201xxxx, 202xxxx, 203xxxx）。
         """
-        if not self.db:
+        db = self.db if db is None else db
+        if not db:
             return []
-        rows = self.db.query(
+        rows = db.query(
             "SELECT id, clear_times FROM chapter WHERE uid=? AND "
             "((id BETWEEN 2010000 AND 2019999) OR (id BETWEEN 2020000 AND 2029999) OR (id BETWEEN 2030000 AND 2039999))",
             (uid,)
         )
-        out = []
-        for r in (rows or []):
-            out.append({
-                "id": int(r["id"]),
-                "clear_times": int(r["clear_times"] or 0)
-            })
-        return out
+        progress = {int(row["id"]): int(row["clear_times"] or 0) for row in rows}
+        account = db.get("users", uid)
+        if account:
+            from inventory_service import InventoryService
+            level = InventoryService.calc_player_level(account["exp"])
+            for stage_id, rules in self.resource_stage_unlock.items():
+                if level >= rules["level"] and all(progress.get(pre, 0) > 0 for pre in rules.get("requires", ())):
+                    progress.setdefault(stage_id, 0)
+        return [{"id": stage_id, "clear_times": times} for stage_id, times in sorted(progress.items())]
 
     def get_story_unlock_list(self, uid):
         """生成 sc_12001 (story_list) 剧情观看已解锁列表。"""

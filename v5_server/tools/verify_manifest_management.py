@@ -66,7 +66,7 @@ class ManifestChecks(unittest.TestCase):
         self.addCleanup(self.stack.close)
         for name, value in (('ROOT', self.root), ('CONFIG_PATH', self.root / 'resource_distribution.json'),
                             ('NATIVE_PATH', self.root / 'native_manifest_sources.json'),
-                            ('_startup', {}), ('_pc_hint', None), ('_route_rows', {}), ('_route_stamp', None)):
+                            ('_startup', {}), ('_pc_client_dir', None), ('_route_rows', {}), ('_route_stamp', None)):
             self.stack.enter_context(patch.object(manager, name, value))
         self.stack.enter_context(patch.object(manager, '_windows_host', return_value=False))
         self.stack.enter_context(patch.object(manager, '_recycle', side_effect=self.recycle))
@@ -77,6 +77,15 @@ class ManifestChecks(unittest.TestCase):
 
     def native(self, platform='pc', build='229'):
         return next(s for s in self.sources if s['platform'] == platform and s['resource_version'] == build)
+
+    def local_installation(self, manifest):
+        root = self.root / '自定义 游戏目录'
+        assets = root / 'AetherGazer_Data' / 'StreamingAssets' / 'Windows'
+        assets.mkdir(parents=True)
+        (root / 'AetherGazer.exe').touch()
+        path = assets / 'AssetHash_Info.bytes'
+        path.write_bytes(manifest)
+        return root, path
 
     def inputs(self, platform='pc', build='229', **kwargs):
         return {**dict(platform=platform, channel_id=manager.CHANNELS[platform], base_id=self.native(platform, build)['id'],
@@ -201,11 +210,13 @@ class ManifestChecks(unittest.TestCase):
             status = manager.configure_startup('auto')
             detect.assert_not_called()
             self.assertTrue(all(p['effective']['resource_version'] == '321' for p in status['platforms'].values()))
-        client = self.root / 'client'; client.mkdir()
-        (client/'AssetHash_Info.bytes').write_bytes((self.root/'static_resources/pc'/self.native()['assethash']).read_bytes())
+        client, _ = self.local_installation((self.root/'static_resources/pc'/self.native()['assethash']).read_bytes())
         with patch.object(manager, '_windows_host', return_value=True), patch.object(versions,'_CURRENT_VERSION','321'):
             status = manager.configure_startup('auto', str(client))
             self.assertEqual(versions.get_current_version(), '321')
+            self.assertTrue(status['platforms']['pc']['asset_auto_available'])
+            self.assertEqual(status['platforms']['pc']['effective']['resource_version'], '321')
+            status = manager.configure_startup('auto', str(client), profiles=('pc=auto',))
         self.assertEqual(status['platforms']['pc']['effective']['resource_version'], '229')
         self.assertEqual(status['platforms']['ios']['effective']['resource_version'], '321')
         self.assertEqual(status['platforms']['android']['effective']['resource_version'], '321')
@@ -217,6 +228,154 @@ class ManifestChecks(unittest.TestCase):
         status = manager.configure_startup('auto', profiles=(f'pc={row["id"]}',))
         self.assertEqual(status['platforms']['pc']['effective_id'], row['id'])
         with self.assertRaises(ValueError): manager.configure_startup('auto', profiles=('ios='+row['id'],))
+
+    def test_windows_auto_refreshes_local_manifest_without_affecting_remote_pc(self):
+        import client_version
+        import server_net
+
+        resources = self.root / 'static_resources' / 'pc'
+        client_dir, local_manifest = self.local_installation((resources / self.native('pc', '229')['assethash']).read_bytes())
+        client = server_net.build_https_app(None, host_ip='192.0.2.1').test_client()
+        url = '/mix-sdk-api/pass/game/updateversion/getLatest?platformType=pc&channelId=9'
+
+        def build(**options):
+            result = client.get(url, **options).get_json()
+            self.assertEqual(result['errorCode'], '0', result)
+            return next(row['version'] for row in result['data'] if row['type'] == 'noInstall')
+
+        with patch.object(manager, '_windows_host', return_value=True):
+            manager.configure_startup('auto', str(client_dir), profiles=('pc=auto',))
+            with patch.object(versions.integrity, 'manifest_items', side_effect=AssertionError('unchanged manifest reparsed')):
+                self.assertEqual(versions.detect_client_resource_version(str(client_dir), installed_only=True)['version'], '229')
+            self.assertEqual(build(), '229')
+            self.assertEqual(build(environ_overrides={'REMOTE_ADDR': '192.0.2.2'}), '321')
+            self.assertEqual(build(headers={'X-Real-IP': '192.0.2.2'}), '321')
+            self.assertEqual(build(headers={'X-Forwarded-For': '192.0.2.2'}), '321')
+
+            replacement = client_dir / 'AssetHash_Info.next'
+            replacement.write_bytes((resources / self.native('pc', '311')['assethash']).read_bytes())
+            replacement.replace(local_manifest)
+            self.assertEqual(build(), '311')
+            self.assertEqual(manager.get_status()['platforms']['pc']['effective']['resource_version'], '311')
+            self.assertEqual(build(environ_overrides={'REMOTE_ADDR': '192.0.2.2'}), '321')
+            self.assertEqual(client_version.resolve({'platform_type': 4}, local_pc=True)['version'], '311')
+            self.assertEqual(client_version.resolve({'platform_type': 4})['version'], '321')
+
+            voice_filename = 'voice_package_list_307_311.bytes'
+            voice_url = '/pc/resources/' + voice_filename
+            host = {'Host': 'download-eo.ys4fun.com'}
+            with patch.object(cdn_proxy, 'find_cached_file', return_value=None):
+                with client.get(voice_url, headers=host) as local_voice:
+                    self.assertEqual(local_voice.status_code, 200)
+                    self.assertEqual(local_voice.data, (resources / voice_filename).read_bytes())
+                with client.get(voice_url, headers={**host, 'X-Forwarded-For': '192.0.2.2'}) as remote_voice:
+                    self.assertEqual(remote_voice.status_code, 404)
+
+    def test_windows_auto_can_reuse_exact_manual_source_without_making_it_default(self):
+        manual = self.native('pc', '311')
+        manual['manual_only'] = True
+        manager.NATIVE_PATH.write_text(json.dumps({'version': 1, 'sources': self.sources}), encoding='utf-8')
+        source = self.root / 'static_resources' / 'pc' / manual['assethash']
+        client, _ = self.local_installation(source.read_bytes())
+
+        with patch.object(manager, '_windows_host', return_value=True):
+            status = manager.configure_startup('auto', str(client), profiles=('pc=auto',))
+            self.assertEqual(status['platforms']['pc']['latest_native_id'], self.native('pc', '321')['id'])
+            self.assertEqual(status['platforms']['pc']['effective_id'], manual['id'])
+
+    def test_asset_auto_is_offered_only_with_an_exact_windows_match(self):
+        defaults = {'pc': self.native('pc', '311')['id'], 'android': self.native('android', '229')['id'],
+                    'ios': self.native('ios', '229')['id']}
+        manager.NATIVE_PATH.write_text(json.dumps({'version': 1, 'sources': self.sources, 'defaults': defaults}), encoding='utf-8')
+        old = {p: dict(selected_id='auto', fallback_id=self.native(p, '321')['id'], app_version='auto')
+               for p in manager.PLATFORMS}
+        manager.CONFIG_PATH.write_text(json.dumps({'version': 2, 'selections': old}), encoding='utf-8')
+        before = manager.CONFIG_PATH.read_bytes()
+        client_dir, path = self.local_installation(b'unrecognized')
+        server = Flask(__name__)
+        server.register_blueprint(gm_api.gm_bp, url_prefix='/api/gm')
+        client = server.test_client()
+        url = '/api/gm/system/resource_distribution'
+
+        def choose(platform):
+            return client.post(url, json={'selections': {platform: old[platform]}}).get_json()
+
+        status = manager.configure_startup('auto', str(client_dir))
+        self.assertEqual({p: r['selected_id'] for p, r in status['platforms'].items()}, defaults)
+        self.assertTrue(all(not r['asset_auto_available'] for r in status['platforms'].values()))
+        for platform in manager.PLATFORMS:
+            self.assertNotEqual(choose(platform)['code'], 0)
+        self.assertEqual(manager.CONFIG_PATH.read_bytes(), before)
+
+        with patch.object(manager, '_windows_host', return_value=True):
+            status = manager.configure_startup('auto', str(client_dir))
+            self.assertFalse(status['platforms']['pc']['asset_auto_available'])
+            self.assertEqual(status['platforms']['pc']['effective_id'], old['pc']['fallback_id'])
+            self.assertNotEqual(choose('pc')['code'], 0)
+            bundled = self.root / 'static_resources' / 'pc' / self.native('pc', '229')['assethash']
+            path.write_bytes(bundled.read_bytes())
+            status = client.get(url).get_json()['data']
+            self.assertTrue(status['platforms']['pc']['asset_auto_available'])
+            self.assertTrue(all(not status['platforms'][p]['asset_auto_available'] for p in ('android', 'ios')))
+            self.assertEqual(choose('pc')['code'], 0)
+            saved = json.loads(manager.CONFIG_PATH.read_bytes())
+            self.assertEqual(saved['selections']['pc']['selected_id'], 'auto')
+            for platform in ('android', 'ios'):
+                self.assertEqual(saved['selections'][platform]['selected_id'], defaults[platform])
+                self.assertEqual(saved['selections'][platform]['app_version'], 'auto')
+
+    def test_explicit_auto_overrides_numeric_and_legacy_selections(self):
+        local = self.root / 'static_resources' / 'pc' / self.native('pc', '311')['assethash']
+        client_dir, _ = self.local_installation(local.read_bytes())
+        manager.CONFIG_PATH.write_text(json.dumps({'platforms': {'ios': {'source_version': '229'}}}), encoding='utf-8')
+        with patch.object(manager, '_windows_host', return_value=True):
+            saved = manager.configure_startup('auto', str(client_dir))
+            self.assertEqual(saved['platforms']['ios']['effective']['resource_version'], '229')
+            explicit = manager.configure_startup('229', str(client_dir), profiles=('pc=auto', 'ios=auto'))
+            self.assertEqual(explicit['platforms']['pc']['effective']['resource_version'], '311')
+            self.assertEqual(explicit['platforms']['ios']['effective']['resource_version'], '321')
+            self.assertEqual(explicit['platforms']['android']['effective']['resource_version'], '229')
+
+    def test_local_game_lookup_avoids_unconfigured_installs_and_standalone_manifests(self):
+        import launch_settings
+
+        raw = (self.root / 'static_resources' / 'pc' / self.native()['assethash']).read_bytes()
+        game, manifest = self.local_installation(raw)
+        standalone = self.root / 'AssetHash_Info.bytes'
+        standalone.write_bytes(raw)
+        saved_config = self.root / 'custom_server.json'
+
+        with patch.object(manager, '_windows_host', return_value=True), patch.object(
+                versions, 'DEFAULT_CLIENT_STREAMING_ASSETS_DIR', ''), patch.dict(
+                os.environ, {versions.ENV_CLIENT_STREAMING_ASSETS_DIR: '', 'AETHERGAZER_SERVER_CONFIG': str(saved_config)}):
+            self.assertEqual(versions._find_default_client_streaming_assets_dir(), '')
+            self.assertFalse(manager.configure_startup()['platforms']['pc']['asset_auto_available'])
+            self.assertFalse(manager.configure_startup('auto', str(self.root))['platforms']['pc']['asset_auto_available'])
+            self.assertTrue(manager.configure_startup('auto', str(game))['platforms']['pc']['asset_auto_available'])
+            self.assertTrue(versions.detect_client_resource_version(str(manifest.parent), installed_only=True)['detected'])
+            saved_config.write_text(json.dumps({'client': {'game_install_dir': game.name}}), encoding='utf-8')
+            self.assertEqual(versions._find_default_client_streaming_assets_dir(), str(game))
+
+            if os.name == 'nt':
+                server = Flask(__name__)
+                server.register_blueprint(gm_api.gm_bp, url_prefix='/api/gm')
+                client = server.test_client()
+                url = '/api/gm/system/client_installation'
+                before = versions.get_detected_client_info()
+                rejected = client.post(url, json={'path': str(self.root)}).get_json()
+                self.assertNotEqual(rejected['code'], 0)
+                result = client.post(url, json={'path': str(game)}).get_json()
+                self.assertEqual(result['data']['installations'][0]['game_dir'], str(game))
+                from types import SimpleNamespace
+                targets = [str(game / 'AetherGazer.exe'), str(game / 'AetherGazer.exe'), str(self.root / 'deleted.exe')]
+                with patch('subprocess.run', return_value=SimpleNamespace(stdout=json.dumps(targets))):
+                    result = client.post(url, json={'scan_shortcuts': True}).get_json()
+                self.assertEqual([item['game_dir'] for item in result['data']['installations']], [str(game)])
+                self.assertEqual(versions.get_detected_client_info(), before)
+                merged = dict(https_port=443, http_port=80, gw_port=8102, game_port=8105, battle_port=6105,
+                              host_ip='', web_bind='0.0.0.0', db_path='', replay_path='', client_assets_dir=str(self.root))
+                with self.assertRaisesRegex(ValueError, 'AetherGazer.exe'):
+                    launch_settings._validate({'client_assets_dir': str(self.root)}, merged, [])
 
     def test_12_atomic_selection_failure_preserves_effective_state(self):
         row = self.generate(); before = manager.CONFIG_PATH.read_bytes()
@@ -296,7 +455,7 @@ class ManifestChecks(unittest.TestCase):
         android = self.native('android', '321')
         ios = self.native('ios', '229')
         compat = self.generate('ios')
-        initial = manager.save_platform(dict(platform='android', selected_id='auto',
+        initial = manager.save_platform(dict(platform='android', selected_id=android['id'],
                                              fallback_id=android['id'], app_version='auto'))
         client = server_net.build_https_app(None, host_ip='127.0.0.1').test_client()
         url = '/mix-sdk-api/pass/game/updateversion/getLatest'
@@ -316,6 +475,61 @@ class ManifestChecks(unittest.TestCase):
                 else:
                     self.assertEqual([entry['type'] for entry in entries], ['noInstall'])
                     self.assertEqual(entries[0]['assethash'], android['assethash'])
+
+    def test_ios_auto_reads_gateway_build_and_handles_shared_addresses(self):
+        import server_net
+
+        native = self.native('ios', '229')
+        selection = dict(platform='ios', selected_id=native['id'], fallback_id=native['id'])
+        current = self.native('ios', '321')
+        manager.save_platform({**selection, 'selected_id': current['id'], 'app_version': 'auto'})
+        manager.save_platform(dict(platform='android', selected_id=self.native('android', '321')['id'],
+                                   fallback_id=self.native('android', '321')['id'], app_version='auto'))
+        client = server_net.build_https_app(None, host_ip='127.0.0.1').test_client()
+        sdk = '/mix-sdk-api/pass/game/updateversion/getLatest'
+        gateway = '/skzy-activity/gateway/get?action=base&version='
+        peer = {'X-Real-IP': '192.0.2.2'}
+        ios_agent = 'AetherGazer/1 CFNetwork/1 Darwin/1'
+
+        def startup(version, agent=ios_agent, headers=peer):
+            reply = client.get(gateway + version, headers={**headers, 'User-Agent': agent})
+            self.assertEqual(reply.get_json()['errorCode'], '0')
+
+        def check(expected, *, platform='ios', headers=peer, source=current, **params):
+            reply = client.post(sdk, data=dict(channelId='7', platformType=platform, **params), headers=headers)
+            result = reply.get_json()
+            self.assertEqual(result['errorCode'], '0')
+            entries = {row['type']: row for row in result['data']}
+            self.assertEqual(entries.get('install', {}).get('version'), expected)
+            if platform == 'ios':
+                self.assertEqual(entries['noInstall']['assethash'], source['assethash'])
+
+        with patch.object(server_net, 'time', wraps=server_net.time) as clock:
+            clock.monotonic.return_value = 100
+            startup('307', agent='')
+            check(None)
+            startup('307')
+            check('307')
+            check('307')  # The SDK can repeat the same version request during startup.
+            check('307', appVersion='invalid')
+            check(None, headers={'X-Forwarded-For': '192.0.2.2'})
+            check(None, headers={'X-Real-IP': '192.0.2.3'})
+            check(None, platform='android')
+            startup('308', agent='Android')
+            check('308', platform='android')
+            check('307')
+
+            clock.monotonic.return_value = 160
+            startup('308')
+            check(None)
+            check('307', appVersion='307')
+            clock.monotonic.return_value = 221
+            check('308')
+            clock.monotonic.return_value = 281
+            check(None)
+
+        manager.save_platform({**selection, 'app_version': '307'})
+        check('307', source=native, appVersion='308')
 
     def test_windows_auto_uses_startup_build_when_sdk_omits_app_version(self):
         import server_net
@@ -355,6 +569,7 @@ class ManifestChecks(unittest.TestCase):
         self.assertEqual(response(url + '&appVersion=307')['install']['version'], '307')
         client.get(base.replace('308', '307'), headers={'User-Agent': 'iPhone Darwin'})
         self.assertEqual(response()['install']['version'], '308')
+        self.assertNotIn('install', response(headers={'X-Forwarded-For': '192.0.2.8'}))
         self.assertNotIn('install', response(environ_overrides={'REMOTE_ADDR': '192.0.2.8'}))
 
         manager.save_platform({**selection, 'app_version': '308'})
@@ -437,7 +652,13 @@ class ManifestChecks(unittest.TestCase):
         status_url = '/api/gm/system/resource_distribution'
         queue_url = '/api/gm/system/download_queue'
         row = dict(platform=platform, filename=filename)
-        self.assertIn(row, client.get(queue_url+'/catalogue').get_json()['data']['files'])
+
+        def voice_status():
+            files = client.get(queue_url+'/catalogue').get_json()['data']['files']
+            return next(item['voice_status'] for item in files
+                        if (item['platform'], item['filename']) == (platform, filename))
+
+        self.assertEqual(voice_status(), {'zh': 'missing', 'ja': 'missing'})
         self.assertIn(row, client.get(status_url).get_json()['data']['saved_downloads'])
 
         def enqueue(languages, **options):
@@ -470,11 +691,13 @@ class ManifestChecks(unittest.TestCase):
             single = enqueue(['zh'])
             fetch.assert_not_called()
             start(single)
+            self.assertEqual(voice_status(), {'zh': 'ready', 'ja': 'missing'})
             self.assertIn(row, client.get(status_url).get_json()['data']['saved_downloads'])
             self.assertNotIn(build, versions.SUPPORTED_VERSIONS)
             task = start(enqueue(['zh', 'ja']))
             self.assertEqual((task['stats']['cached_files'], task['stats']['done_files']), (3, 1))
             self.assertEqual(task['message'], '分发方案已就绪，可手动应用')
+            self.assertEqual(voice_status(), {'zh': 'ready', 'ja': 'ready'})
             retry = start(enqueue(['zh', 'ja']))
             explicit = start(enqueue([], for_distribution=True))
             self.assertEqual(retry['stats']['cached_files'], 4)
@@ -540,6 +763,71 @@ class ManifestChecks(unittest.TestCase):
         self.assertEqual(status['platforms']['android']['channel_id'], '7')
         self.assertTrue(all(p['channel_id'] == '7' for p in status['profiles'] if p['platform'] == 'android'))
         self.assertEqual((manager.NATIVE_PATH.read_bytes(), manager.CONFIG_PATH.read_bytes()), before)
+
+    def test_22_delete_saved_bundle_preserves_shared_voice_and_other_platforms(self):
+        from contextlib import nullcontext
+        from cdn_transfer_control import gate
+
+        folder = self.root / 'static_resources/ios'
+        names = [f'assethash_309_399_{letter * 32}.bytes' for letter in ('a', 'b')]
+        voices = ['voice_package_list_309_399.bytes', 'voice_hash_zh_30900399.bytes',
+                  'voice_hash_ja_30900399.bytes']
+        for name in [*names, *voices]:
+            (folder / name).write_bytes(b'saved fixture')
+        other_platform = self.root / 'static_resources/android' / names[1]
+        other_platform.write_bytes(b'platform fixture')
+        app = Flask(__name__)
+        app.register_blueprint(gm_api.gm_bp, url_prefix='/api/gm')
+        client = app.test_client()
+        url = '/api/gm/system/resource_manifests/delete'
+
+        def delete(filename, **extra):
+            return client.post(url, json=dict(platform='ios', filename=filename, **extra)).get_json()
+
+        with patch.object(gate, 'maintenance', side_effect=nullcontext):
+            for filename in ('../' + names[0], self.native('ios')['assethash']):
+                self.assertNotEqual(delete(filename)['code'], 0)
+            self.assertNotEqual(delete(names[0], id='ambiguous')['code'], 0)
+            with patch.object(manager, '_recycle', side_effect=OSError('recycle failed')):
+                self.assertNotEqual(delete(names[0])['code'], 0)
+            self.assertTrue(all((folder / name).is_file() for name in [*names, *voices]))
+            first = delete(names[0])
+            self.assertEqual(first['code'], 0)
+            self.assertEqual(first['data']['recycled_files'], [names[0]])
+            self.assertEqual(first['data']['retained_voice'], voices)
+            second = delete(names[1])
+            self.assertEqual(second['code'], 0)
+            self.assertEqual(second['data']['recycled_files'], [names[1], *voices])
+            self.assertNotEqual(delete(names[1])['code'], 0)
+        self.assertFalse(any((folder / name).exists() for name in [*names, *voices]))
+        self.assertEqual(other_platform.read_bytes(), b'platform fixture')
+        self.assertFalse(manager.CONFIG_PATH.exists())
+
+    def test_23_delete_derived_by_id_uses_existing_fallback(self):
+        from contextlib import nullcontext
+        from cdn_transfer_control import gate
+
+        profile = self.generate()
+        self.apply(profile)
+        with patch.object(gate, 'maintenance', side_effect=nullcontext):
+            with self.assertRaisesRegex(ValueError, '原生BASE'):
+                manager.delete_manifest(dict(id=self.native()['id']))
+            result = manager.delete_manifest(dict(id=profile['id']))
+        self.assertEqual(result['kind'], 'derived')
+        self.assertEqual(result['catalogue']['platforms']['pc']['effective_id'], self.native('pc', '321')['id'])
+        self.assertTrue(any(row['id'] == profile['id'] and row['removed'] for row in result['catalogue']['profiles']))
+
+    def test_24_delete_recycled_derived_purges_entry(self):
+        from contextlib import nullcontext
+        from cdn_transfer_control import gate
+
+        profile = self.generate()
+        with patch.object(gate, 'maintenance', side_effect=nullcontext):
+            removed = manager.delete_manifest(dict(id=profile['id']))
+            self.assertEqual(removed['kind'], 'derived')
+            purged = manager.delete_manifest(dict(id=profile['id']))
+        self.assertEqual(purged['kind'], 'purged')
+        self.assertFalse(any(row['id'] == profile['id'] for row in purged['catalogue']['profiles']))
 
 
 if __name__ == '__main__':

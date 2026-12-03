@@ -5,32 +5,31 @@
 
 ## 源码与部署边界
 
-- `control_panel_v2/` 是控制面板页面、主题和 API 接入的唯一权威源码。
-- `control_panel/` 是 OPUS5 示例样板，仅作视觉参考，不在其中实现当前业务。
-- `v5_server/gm_console_src/` 是旧的示例/过渡工程，不与 V2 并行维护业务页面。
-- `v5_server/static_web/` 是 V2 构建产物的部署目标，不是第三份源码。
-- 正确流程为：修改 V2 → `npm run check` → 构建 V2 → 发布构建产物 → 验证 `/web/gm_console.html`。
+- `v5_server/web_src/src/` 提供浏览器与 Windows 内嵌面板共用的 React 源码。
+- 浏览器构建输出到 `v5_server/static_web/`，浏览器入口为 `/web/gm_console.html`。
+- Windows 启动壳在构建时生成 `LocalServer/Assets/WebUI/` 并将其随壳打包。Windows 宿主功能通过 WebView2 桥接，浏览器使用现有 GM API。
+- 游戏客户端访问的 `/web/agreement.html` 仍由 `templates/agreement.html` 生成。
 
 ---
 
 ## 运行
 
 ```bash
-cd control_panel_v2
-npm install
+cd v5_server/web_src
+npm ci
 npm run dev          # http://localhost:5273
 ```
 
 构建：
 
 ```bash
-npm run build        # 产出 dist/，并额外生成 dist/control-panel.html
+npm run build        # 构建浏览器版，并生成控制台入口与协议页
+npm run build:desktop # 构建 Windows 内嵌面板
 npm run check        # 只做 TypeScript 类型检查
-npm run shot         # 用无头 Edge/Chrome 给 9 个面板批量截图到 dist/shots/
+npm run shot         # 用无头 Edge/Chrome 截图到 scratch_shots/
 ```
 
-`dist/control-panel.html` 是把 JS/CSS 全部内联后的**单文件**，可以直接双击用浏览器打开，
-方便把视觉稿发给别人看，不需要起服务。
+`v5_server/static_web/control-panel.html` 内联了 JS/CSS，可以直接打开预览。在线数据仍由内核提供。
 
 URL 参数：
 
@@ -131,7 +130,7 @@ HeroUI v3 自身不覆写字体，组件继承 Tailwind v4 的 `--font-sans`（�
 ## 目录
 
 ```
-control_panel/
+v5_server/web_src/
 ├─ index.html               lang="zh-CN"，避免中文回退宋体
 ├─ vite.config.ts
 ├─ scripts/inline.mjs       构建后把 JS/CSS 内联成单文件

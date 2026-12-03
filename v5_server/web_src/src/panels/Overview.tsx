@@ -26,12 +26,14 @@ import {
   Switch,
 } from '@heroui/react'
 import { today, getLocalTimeZone, CalendarDate } from '@internationalized/date'
-import { PageHeader, Section, StatCard, StatusDot, type Tone } from '../components/kit'
+import { PageHeader, Section, StatCard, type Tone } from '../components/kit'
+import DesktopRuntimeCards from '../components/DesktopRuntimeCards'
+import ServiceModulesCard from '../components/ServiceModulesCard'
 import { useServer } from '../lib/serverContext'
+import { useDesktopHost } from '../lib/desktopHost'
 import {
   fetchOverviewLogs,
   fetchOverviewMetrics,
-  type ModuleMountStatus,
 } from '../lib/api'
 
 interface MetricPoint {
@@ -40,80 +42,40 @@ interface MetricPoint {
   netKbps: number
 }
 
-// 默认 42 大核心架构服务模块挂载矩阵（当后台离线时的自愈兜底基准，涵盖 7 大系统层）
-const fallbackModules: ModuleMountStatus[] = [
-  // 1. 基础网络与接入网关 (8 项)
-  { id: 'server_net', name: 'server_net', code: '8102 网关与客户端握手分流', status: '就绪', desc: '8102 端口 · 客户端分流与握手', tone: 'success' },
-  { id: 'core', name: 'core', code: '8105 TCP 主循环与网络中枢', status: '运行中', desc: '8105 TCP · 核心网络驱动与长连接', tone: 'success' },
-  { id: 'login', name: 'login', code: '登录洪流与会话管线 (LoginPipeline)', status: '已挂载', desc: '10043/10001/10011 登录洪流突发调度', tone: 'success' },
-  { id: 'battle_server', name: 'battle_server', code: '6105 UDP 物理战斗服 (KCP)', status: '已就绪', desc: '20B对称无conv · 局内同步与战毕结算', tone: 'success' },
-  { id: 'https_sdk', name: 'https_sdk', code: '443 HTTPS 原生 SDK 直通鉴权', status: '已就绪', desc: '免密直通/区服列表/适龄提示/公告接管', tone: 'success' },
-  { id: 'cdn_proxy', name: 'cdn_proxy', code: '官方 CDN 智能穿透抓包网关', status: '本地模式', desc: '双向流式零内存代理落盘', tone: 'default' },
-  { id: 'dns_server', name: 'dns_server', code: '本地轻量 UDP:53 DNS 服务', status: '本地拦截', desc: '局域网域名解析与无感劫持', tone: 'default' },
-  { id: 'server_daemon', name: 'server_daemon', code: '双进程守护与崩溃自愈巡检', status: '已就绪', desc: '心跳保活/异常捕获/崩溃自愈重启机制', tone: 'success' },
-
-  // 2. 核心中枢、编解码与响应生成 (4 项)
-  { id: 'generator', name: 'generator', code: '全协议响应生成器与动态组帧引擎', status: '运行中', desc: '业务查库/动态序列化/响应帧装配调度', tone: 'success' },
-  { id: 'codec', name: 'codec', code: '协议编解码中枢 (Protobuf/结构体)', status: '运行中', desc: '200+ 协议双向序列化与动态逆向组包', tone: 'success' },
-  { id: 'account_db', name: 'account_db', code: 'SQLite 核心数据层 (217张业务表)', status: '就绪', desc: '每线程独立连接/事务管控/原子持久化', tone: 'success' },
-  { id: 'operations', name: 'operations', code: 'CS协议操作码与业务逻辑分发', status: '已挂载', desc: '操作类注册/协议分发/逻辑落库调度', tone: 'success' },
-
-  // 3. 修正者养成与战术系统 (6 项)
-  { id: 'hero_service', name: 'hero_service', code: '修正者养成与神格重构系统', status: '已挂载', desc: '63位自机全星级/等级/突破/跃迁', tone: 'success' },
-  { id: 'equip_service', name: 'equip_service', code: '刻印赋能与专属钥从同调', status: '已挂载', desc: '82套专属刻印/品阶/神系重构', tone: 'success' },
-  { id: 'servant_service', name: 'servant_service', code: '钥从觉醒与沉睡之子召唤系统', status: '已挂载', desc: '沉睡之子唤醒/神系专属钥从超越', tone: 'success' },
-  { id: 'chip_service', name: 'chip_service', code: '修正者神格芯片管理系统', status: '已挂载', desc: '芯片插槽/方案配置/词条自检', tone: 'success' },
-  { id: 'cooperation_skill_server', name: 'cooperation_skill', code: '连携奥义与组合技能中枢', status: '已挂载', desc: '连携出场计量/熟练度进度/奥义组合', tone: 'success' },
-  { id: 'team_server', name: 'team_server', code: '预设编队与助战派遣服务', status: '已挂载', desc: '编队增量记录/关卡推荐阵容持久化', tone: 'success' },
-
-  // 4. 资产、经济与物资流转 (5 项)
-  { id: 'inventory_service', name: 'inventory_service', code: '背包物资与全道具资产管理', status: '已挂载', desc: '1,757项纯净资产/自选箱/表情原子差量', tone: 'success' },
-  { id: 'shop_service', name: 'shop_service', code: '采购商城与计费货架交易系统', status: '已挂载', desc: '115个官方货架/限购管控与周期重置', tone: 'success' },
-  { id: 'mail_service', name: 'mail_service', code: '全服邮件与系统奖励分发', status: '已挂载', desc: '补偿/附件/全局邮件分发通道', tone: 'success' },
-  { id: 'fatigue_service', name: 'fatigue_service', code: '体力自然恢复与消耗结算服务', status: '已挂载', desc: '360秒滴答递增/耐力药剂核销/溢出暂存', tone: 'success' },
-  { id: 'periodic_gift_service', name: 'periodic_gift_service', code: '周期连续时间礼包与月卡', status: '已挂载', desc: '7日/14日/月卡周期订阅管理', tone: 'success' },
-
-  // 5. 抽卡、关卡与核心玩法 (8 项)
-  { id: 'draw_service', name: 'draw_service', code: '4大保底抽卡与防歪机制', status: '已挂载', desc: '199卡池全量清单/软保底线性递增', tone: 'success' },
-  { id: 'stage_service', name: 'stage_service', code: '关卡章节与挑战进度预设', status: '已挂载', desc: '主线/困难/支线三表体系/关卡进程检视', tone: 'success' },
-  { id: 'polyhedron_service', name: 'polyhedron_service', code: '多维变量 (肉鸽玩法) 状态机', status: '已挂载', desc: '信标选择/终端强化/记忆宝藏探索', tone: 'success' },
-  { id: 'rogueteam_service', name: 'rogueteam_service', code: '虚构推演 (肉鸽小队/88xxx) 状态机', status: '已挂载', desc: '28科技树/7列分支地图生成与多维掉落', tone: 'success' },
-  { id: 'weekly_challenge_service', name: 'weekly_challenge', code: '历战轮回与黑区净化周常中枢', status: '已挂载', desc: '梦境再构/黑区异变/周期积分结算', tone: 'success' },
-  { id: 'autochess_service', name: 'autochess_service', code: '决斗王自走棋 PVE/PVP 对弈', status: '已挂载', desc: '自走棋对弈状态机与羁绊结算', tone: 'success' },
-  { id: 'minigame_service', name: 'minigame_service', code: '常驻小游戏与活动玩法调度', status: '已挂载', desc: '浮光绎曲音乐会/鸣律探微等', tone: 'success' },
-  { id: 'activity_lottery', name: 'activity_lottery', code: '限时活动扭蛋与抽奖奖池引擎', status: '已挂载', desc: '活动代币消耗/分级奖池与大奖轮换', tone: 'success' },
-
-  // 6. 好感羁绊与后宅休闲 (5 项)
-  { id: 'backhome_service', name: 'backhome_service', code: '游园街委托与后宅烹饪经营', status: '已挂载', desc: '游园街委托/全菜谱研发/好感度', tone: 'success' },
-  { id: 'trust_service', name: 'trust_service', code: '修正者好感度与心境羁绊系统', status: '已挂载', desc: '信物交互/心境物语/剧情语音解锁', tone: 'success' },
-  { id: 'oath_service', name: 'oath_service', code: '修正者誓约系统与专属婚书', status: '已挂载', desc: '纯爱信物交付/誓约仪式/婚书落盘', tone: 'success' },
-  { id: 'peripheral_service', name: 'peripheral_service', code: '外围系统与个性化偏好配置', status: '已挂载', desc: '大厅场景/音乐切换/名片装扮', tone: 'success' },
-  { id: 'archive_service', name: 'archive_service', code: '图鉴档案与剧情画廊收集系统', status: '已挂载', desc: '敌兵图鉴/插画原画/音乐唱片收藏', tone: 'success' },
-
-  // 7. 中枢引擎与周期调度 (6 项)
-  { id: 'ai_bot_service', name: 'ai_bot_service', code: 'AI 修正者大语言对话中枢', status: '已挂载', desc: '多模型大语言交互与人设拟真', tone: 'success' },
-  { id: 'achievement_service', name: 'achievement_service', code: '成就动态自愈引擎中枢', status: '已挂载', desc: '478/478全成就实时驱动与弹窗', tone: 'success' },
-  { id: 'event_bus', name: 'event_bus', code: '全局事件总线引擎 (EventBus)', status: '运行中', desc: 'STAGE_PASS/HERO_UP/ITEM_CHANGE核心广播', tone: 'success' },
-  { id: 'task_listener', name: 'task_listener', code: '日常与周常任务驱动监听器', status: '已挂载', desc: '任务目标判定/进度更新/数据监听', tone: 'success' },
-  { id: 'illustrated_listener', name: 'illustrated_listener', code: '图鉴全量解锁与动态索引体系', status: '已挂载', desc: '自机立绘/怪物/神系情报实时穿透', tone: 'success' },
-  { id: 'lazy_timer', name: 'lazy_timer', code: '跨日刷新与周期惰性定时引擎', status: '运行中', desc: '自然日刷新判定/心跳脉冲/跨周重置', tone: 'success' },
-]
-
 export default function OverviewPanel() {
   const { status, isOnline, loading, refreshStatus } = useServer()
+  const { isDesktopHost, logs: hostLogs } = useDesktopHost()
   // 1. 顶部四大窗口链路与运行时长计算
+  const gwPort = status?.sdk_link?.port ?? status?.gw_port ?? status?.network?.gw_port
+  const httpsPort = status?.sdk_link?.https_port
+  const gamePort = status?.game_link?.port ?? status?.game_port ?? status?.network?.game_port
+  const udpPort = status?.game_link?.udp_port
+
+  const sdkPortLabel = !isOnline
+    ? '未启动'
+    : gwPort
+      ? `端口 ${gwPort}${httpsPort ? ` / ${httpsPort}` : ''}`
+      : status?.sdk_link?.desc || '端口未上报'
+
+  const gamePortLabel = !isOnline
+    ? '未启动'
+    : gamePort
+      ? `端口 ${gamePort}${udpPort ? ` / ${udpPort}` : ''}`
+      : status?.game_link?.desc || '端口未上报'
+
   const sdkLink = !isOnline
-    ? { state: 'unstarted', desc: '8102 网关 / 443 HTTPS · 未启动' }
-    : status?.sdk_link || { state: 'ready', desc: '8102 网关 / 443 HTTPS' }
+    ? { state: 'unstarted', desc: '未启动' }
+    : status?.sdk_link || { state: 'unknown', desc: sdkPortLabel }
 
   const gameLink = !isOnline
-    ? { state: 'unstarted', desc: '8105 TCP / 6105 UDP · 未启动' }
-    : status?.game_link || { state: 'ready', desc: '8105 TCP 主循环 / 6105 UDP' }
+    ? { state: 'unstarted', desc: '未启动' }
+    : status?.game_link || { state: 'unknown', desc: gamePortLabel }
 
   const getLinkTone = (state: string): Tone => {
     if (!isOnline || state === 'unstarted') return 'accent' // 蓝色 未启动
     if (state === 'connected') return 'success'             // 绿色 已连接
     if (state === 'ready') return 'warning'                 // 黄色 就绪
+    if (state === 'unknown') return 'default'
     return 'danger'                                         // 红色 异常
   }
 
@@ -121,31 +83,33 @@ export default function OverviewPanel() {
     if (!isOnline || state === 'unstarted') return '未启动' // 蓝色 未启动
     if (state === 'connected') return '已连接'
     if (state === 'ready') return '就绪'
+    if (state === 'unknown') return '待确认'
     return '异常'
   }
 
-  // 运行时长
+  // 运行时长（优先服务端实时字段，避免静态虚构时长占位）
+  const localSeconds = status?.uptime?.local_seconds ?? status?.uptime_seconds
+  const cumulativeSeconds = status?.uptime?.cumulative_seconds
+  const formatSeconds = (sec?: number) => {
+    if (typeof sec !== 'number' || !Number.isFinite(sec) || sec < 0) return ''
+    const total = Math.floor(sec)
+    const h = Math.floor(total / 3600)
+    const m = Math.floor((total % 3600) / 60)
+    const s = total % 60
+    return `${h}小时 ${m}分 ${s}秒`
+  }
+
   const localUptimeText = !isOnline
     ? '未启动'
-    : status?.uptime?.local_formatted || status?.uptime_formatted || '0小时 0分 0秒'
+    : status?.uptime?.local_formatted || status?.uptime_formatted || formatSeconds(localSeconds) || '已在线'
   const cumulativeUptimeText = !isOnline
     ? '未启动'
-    : status?.uptime?.cumulative_formatted || '86小时 40分'
+    : status?.uptime?.cumulative_formatted ||
+      (typeof cumulativeSeconds === 'number' && Number.isFinite(cumulativeSeconds)
+        ? `${Math.floor(cumulativeSeconds / 3600)}小时 ${Math.floor((cumulativeSeconds % 3600) / 60)}分`
+        : '')
 
-  // 2. 模块挂载状态（后台未启动时统一标记为未启动，蓝色 accent）
-  const displayedModules = useMemo(() => {
-    const raw = status?.modules || fallbackModules
-    if (!isOnline) {
-      return raw.map((mod) => ({
-        ...mod,
-        status: '未启动',
-        tone: 'accent' as Tone,
-      }))
-    }
-    return raw
-  }, [status?.modules, isOnline])
-
-  // 3. HeroUI v3 日历签到数据
+  // 2. HeroUI v3 日历签到数据
   const currentDate = useMemo(() => {
     try {
       return today(getLocalTimeZone())
@@ -509,6 +473,14 @@ export default function OverviewPanel() {
         }
       />
 
+      {/* 桌面宿主运行中枢（仅桌面启动壳可见） */}
+      {isDesktopHost && (
+        <DesktopRuntimeCards
+          onOpenTerminal={() => window.dispatchEvent(new CustomEvent('nav-to-tab', { detail: 'terminal' }))}
+          onOpenCapture={() => window.dispatchEvent(new CustomEvent('nav-to-tab', { detail: 'capture' }))}
+        />
+      )}
+
       {/* 1. 上方四窗口 */}
       <div className="grid auto-rows-fr gap-4 md:grid-cols-3">
         {/* 窗口 1: SDK网关链路状态 */}
@@ -517,9 +489,9 @@ export default function OverviewPanel() {
           value={getLinkText(sdkLink.state)}
           icon={Wifi}
           tone={getLinkTone(sdkLink.state)}
-          delta={!isOnline ? '未启动' : '端口 8102 / 443'}
+          delta={sdkPortLabel}
           deltaTone={getLinkTone(sdkLink.state)}
-          deltaNote={!isOnline ? 'server未启动' : '协议鉴权与分流就绪'}
+          deltaNote={!isOnline ? 'server未启动' : 'HTTPS 监听状态'}
         />
 
         {/* 窗口 2: Game链路状态 */}
@@ -528,9 +500,9 @@ export default function OverviewPanel() {
           value={getLinkText(gameLink.state)}
           icon={Server}
           tone={getLinkTone(gameLink.state)}
-          delta={!isOnline ? '未启动' : '端口 8105 / 6105'}
+          delta={gamePortLabel}
           deltaTone={getLinkTone(gameLink.state)}
-          deltaNote={!isOnline ? 'server未启动' : 'TCP主服与UDP战斗就绪'}
+          deltaNote={!isOnline ? 'server未启动' : 'TCP 主服状态'}
         />
 
         {/* 窗口 3: 运行时长 */}
@@ -539,9 +511,9 @@ export default function OverviewPanel() {
           value={localUptimeText}
           icon={Clock}
           tone="accent"
-          delta={!isOnline ? '未启动' : `累计: ${cumulativeUptimeText}`}
+          delta={!isOnline ? '未启动' : cumulativeUptimeText ? `累计: ${cumulativeUptimeText}` : '本次运行中'}
           deltaTone={!isOnline ? 'accent' : 'default'}
-          deltaNote={!isOnline ? 'server未启动' : '本地连续运行 / 累计时长'}
+          deltaNote={!isOnline ? 'server未启动' : cumulativeUptimeText ? '本地连续运行 / 累计时长' : '本地连续运行时长'}
         />
 
 
@@ -549,47 +521,13 @@ export default function OverviewPanel() {
 
       {/* 2 & 3. 中间行：左侧服务模块挂载矩阵，右侧本月签到日历 */}
       <div className="grid gap-4 lg:grid-cols-5">
-        {/* 左侧：服务模块运行挂载状态 */}
-        <Section
-          title="服务模块运行挂载状态"
-          description="V5 离线单机核心子系统与领域服务挂载矩阵"
+        {/* 左侧：服务模块运行挂载状态（扩展 105 模块 · 虚拟滚动 + 分层过滤） */}
+        <ServiceModulesCard
+          isOnline={isOnline}
+          liveModules={status?.modules}
+          moduleRuntime={status?.module_runtime}
           className="lg:col-span-3"
-          actions={
-            <Chip size="sm" variant="soft" color={isOnline ? 'success' : 'accent'}>
-              <Chip.Label>{isOnline ? `全量挂载 (${displayedModules.length} 个服务)` : '未启动'}</Chip.Label>
-            </Chip>
-          }
-        >
-          <Card className="h-full p-5">
-            <Card.Content className="gap-0">
-              <div className="max-h-[390px] overflow-y-auto pr-1 cp-scroll">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {displayedModules.map((mod) => (
-                    <div
-                      key={mod.id}
-                      className="flex items-center justify-between rounded-xl border border-separator/60 bg-surface-secondary/40 p-2.5 transition-colors hover:bg-surface-secondary/80"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <StatusDot tone={mod.tone} pulse={isOnline && mod.tone === 'success'} />
-                        <div className="min-w-0">
-                          <div className="truncate font-mono text-xs font-semibold text-foreground">
-                            {mod.name}
-                          </div>
-                          <div className="truncate text-[11px] text-muted mt-0.5">
-                            {mod.code}
-                          </div>
-                        </div>
-                      </div>
-                      <Chip size="sm" variant="soft" color={mod.tone} className="shrink-0 ml-2">
-                        <Chip.Label>{mod.status}</Chip.Label>
-                      </Chip>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </Card.Content>
-          </Card>
-        </Section>
+        />
 
         {/* 右侧：本月签到日历 */}
         <Section
@@ -766,17 +704,17 @@ export default function OverviewPanel() {
               onScroll={handleTerminalScroll}
               className="h-[280px] overflow-y-auto rounded-xl border border-separator/50 bg-surface-secondary/70 p-3 font-mono text-xs text-foreground space-y-1 select-text flex flex-col"
             >
-              {!isOnline ? (
+              {!isOnline && (!isDesktopHost || hostLogs.length === 0) ? (
                 <div className="m-auto flex flex-col items-center justify-center gap-1.5 text-xs text-muted">
                   <span className="font-mono font-medium text-foreground/80">server未启动</span>
                   <span className="text-[11px] text-muted">后台未检测到服务端运行进程</span>
                 </div>
-              ) : logs.length === 0 ? (
+              ) : (isOnline && logs.length > 0 ? logs : isDesktopHost ? hostLogs : logs).length === 0 ? (
                 <div className="m-auto flex items-center justify-center text-xs text-muted">
                   控制台输出流暂无新数据
                 </div>
               ) : (
-                logs.map((logLine, index) => {
+                (isOnline && logs.length > 0 ? logs : isDesktopHost ? hostLogs.slice(-120) : logs).map((logLine, index) => {
                   const isError = logLine.includes('[ERROR]') || logLine.includes('FAIL')
                   const isWarn = logLine.includes('[WARN]')
                   const isInfo = logLine.includes('[INFO]')

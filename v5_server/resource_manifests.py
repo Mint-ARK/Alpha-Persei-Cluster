@@ -17,6 +17,7 @@ import time
 import uuid
 
 import cdn_integrity as integrity
+from client_version import parse_app_version
 
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / 'resource_distribution.json'
@@ -25,7 +26,7 @@ PLATFORMS = ('pc', 'android', 'ios')
 CHANNELS = {'pc': '9', 'android': '7', 'ios': '7'}
 _LOCK = threading.RLock()
 _sha_cache = OrderedDict()
-_pc_hint = None
+_pc_client_dir = None
 _startup = {}
 _route_rows = {}
 _route_stamp = None
@@ -139,8 +140,9 @@ def _verify_file(path, sha256):
 
 
 def _native_records(state):
-    sources = _read_json(NATIVE_PATH, {'sources': []}).get('sources', [])
-    sources = list(sources) + list(state.get('native_sources', {}).values())
+    catalogue = _read_json(NATIVE_PATH, {'sources': []})
+    defaults = catalogue.get('defaults', {})
+    sources = [*catalogue.get('sources', []), *state.get('native_sources', {}).values()]
     rows = {}
     for source in sources:
         row = copy.deepcopy(source)
@@ -149,8 +151,8 @@ def _native_records(state):
         if row.get('provenance') not in ('bundled-official', 'official-download'):
             continue
         row.update(channel_id=CHANNELS[row['platform']],
-                   origin='native', label=f"原生 {row['app_version']}/{row['resource_version']} · {row['assethash'][-14:-6]}",
-                   base_id=None, removed=False)
+                   origin='native', label=f"官方 {row['app_version']}/{row['resource_version']} · {row['assethash'][-14:-6]}",
+                   base_id=None, removed=False, bundled_default=defaults.get(row['platform']) == row['id'])
         try:
             _verify_file(_main_path(row), row['sha256'])
             if not row.get('voice_files'):
@@ -235,15 +237,30 @@ def _latest(rows, platform):
     return max(candidates, key=lambda r: (int(r['resource_version']), int(r['app_version']), r.get('registered_at', 0), r['id']))
 
 
-def _selection(state, rows, platform, use_startup=True):
+def _local_pc_profile(rows):
+    if _pc_client_dir is None or not _windows_host():
+        return None
+    import res_version_manager as versions
+    digest = versions.detect_client_resource_version(_pc_client_dir or None, installed_only=True).get('sha256')
+    matches = [r for r in rows.values() if r['platform'] == 'pc' and r['origin'] == 'native'
+               and r['ready'] and r['sha256'] == digest]
+    return max(matches, key=lambda r: (not r.get('manual_only'), r.get('registered_at', 0), r['id']), default=None)
+
+
+def _selection(state, rows, platform, *, use_startup=True, local_pc=False):
     latest = _latest(rows, platform)
+    default = next((row for row in rows.values() if row['platform'] == platform
+                    and row.get('bundled_default') and row['ready']), latest)
     saved = state.get('selections', {}).get(platform, {})
     fallback = rows.get(saved.get('fallback_id'))
     if not fallback or fallback['platform'] != platform or fallback['origin'] != 'native' or not fallback['ready']:
-        fallback = latest
-    choice = _startup.get(platform, saved.get('selected_id', 'auto')) if use_startup else saved.get('selected_id', 'auto')
+        fallback = default
+    local_profile = _local_pc_profile(rows) if platform == 'pc' and local_pc else None
+    choice = saved.get('selected_id')
     # Migrate an old fixed source without retaining global "follow gameplay".
-    if choice == 'auto' and platform not in state.get('selections', {}):
+    if use_startup and platform in _startup:
+        choice = _startup[platform]
+    elif choice is None and platform not in state.get('selections', {}):
         old = state.get('legacy', {}).get(platform, {})
         aliases = [r for r in rows.values() if r['platform'] == platform and r.get('legacy_storage') and r['ready']]
         if old.get('alias_enabled') and aliases:
@@ -251,18 +268,37 @@ def _selection(state, rows, platform, use_startup=True):
         elif old.get('source_version'):
             match = next((r for r in rows.values() if r['platform'] == platform and r['origin'] == 'native'
                           and r['resource_version'] == old['source_version'] and r['ready'] and not r.get('manual_only')), None)
-            choice = match['id'] if match else 'auto'
-    selected = rows.get(choice) if choice != 'auto' else rows.get(_pc_hint) if platform == 'pc' and _pc_hint else latest
+            if match:
+                choice = match['id']
+
     reason = ''
+    if choice == 'auto' and local_profile:
+        selected = local_profile
+        source = 'local_manifest'
+    elif choice == 'auto' and platform == 'pc' and _windows_host():
+        selected = fallback
+        source = 'fallback'
+        if local_pc:
+            reason = '本机清单未匹配已登记的官方方案，已使用备用官方清单'
+        choice = selected['id']
+    elif choice in (None, 'auto'):
+        # Defaults and retired auto settings resolve to a concrete bundled profile.
+        selected = default
+        choice = default['id']
+        source = 'default_native'
+    else:
+        selected = rows.get(choice)
+        source = 'configured'
     if not selected or selected['platform'] != platform or not selected['ready']:
         selected = fallback
-        reason = '所选方案不可用，已使用本渠道保险方案'
+        source = 'fallback'
+        reason = '所选方案不可用，已使用本渠道备用官方清单'
     default_app = '307' if platform == 'pc' else '308'
     app_version = saved.get('app_version') or default_app
     return dict(selected_id=selected['id'] if reason else choice, requested_id=choice,
                 effective_id=selected['id'], fallback_id=fallback['id'],
-                fallback_active=bool(reason), notice=reason, channel_id=CHANNELS[platform],
-                app_version=app_version), selected
+                fallback_active=source == 'fallback', notice=reason, channel_id=CHANNELS[platform],
+                app_version=app_version, selection_source=source, asset_auto_available=local_profile is not None), selected
 
 
 def _public(row, rows):
@@ -271,7 +307,7 @@ def _public(row, rows):
         'resource_version', 'version_name', 'assethash', 'base_id', 'ready', 'error', 'removed', 'created_at', 'registered_at')}
     result.update(base_label=base.get('label', ''), base_assethash=base.get('assethash', ''),
                   base_resource_version=base.get('resource_version', ''),
-                  base_sha256=base.get('sha256', ''), voice_source='BASE原生语音（原样复用）',
+                  base_sha256=base.get('sha256', ''), voice_source='官方语音索引（原样复用）',
                   md5=re.search(r'_([0-9a-f]{32})\.bytes$', row['assethash'])[1])
     return result
 
@@ -291,7 +327,7 @@ def get_status():
         rows = _records(state)
         platforms = {}
         for platform in PLATFORMS:
-            selection, selected = _selection(state, rows, platform)
+            selection, selected = _selection(state, rows, platform, local_pc=True)
             platforms[platform] = {**selection, 'effective': _public(selected, rows),
                                    'latest_native_id': _latest(rows, platform)['id']}
         return dict(scope='server', gameplay_version=res_version_manager.get_current_version(),
@@ -304,8 +340,10 @@ def _materialize(state, rows):
         selection, _ = _selection(state, rows, platform, use_startup=False)
         default_app = '307' if platform == 'pc' else '308'
         app_ver = selection.get('app_version') or default_app
-        state.setdefault('selections', {}).setdefault(platform, dict(
+        saved = state.setdefault('selections', {}).setdefault(platform, dict(
             selected_id=selection['selected_id'], fallback_id=selection['fallback_id'], app_version=app_ver))
+        if (platform != 'pc' or not _windows_host()) and saved.get('selected_id') in (None, 'auto'):
+            saved['selected_id'] = selection['selected_id']
     state['profiles'] = {k: {a: b for a, b in r.items() if a not in ('ready', 'error')}
                          for k, r in rows.items() if r['origin'] == 'derived'}
     state.pop('legacy', None)
@@ -329,7 +367,10 @@ def save_platform(data):
             if not isinstance(values, dict):
                 raise ValueError('渠道参数无效')
             selection = values.get('selected_id')
-            if selection != 'auto':
+            if selection == 'auto':
+                if platform != 'pc' or not _local_pc_profile(rows):
+                    raise ValueError('资产自动需要 Windows 本机匹配到已登记的原生清单，请选择具体清单')
+            else:
                 row = rows.get(selection)
                 if not row or row['platform'] != platform or not row['ready']:
                     raise ValueError('所选清单不属于本渠道或不可用')
@@ -498,10 +539,123 @@ def restore_profile(ident):
         return get_status()
 
 
-def _effective(platform):
+def _purge_recycled_profile(ident):
+    with _LOCK:
+        state = _state()
+        ident = _id(ident)
+        record = state.get('profiles', {}).get(ident)
+        if not record or record.get('origin') != 'derived' or not record.get('removed'):
+            raise ValueError('只允许彻底删除回收区中的自定义清单')
+        recovery_id = record.get('recovery_id')
+        generated_dir = _folder(record['platform']) / 'generated' / ident
+        recovery_dir = ROOT / 'archive' / 'resource_manifests' / 'recovery' / _id(recovery_id) if recovery_id else None
+        for target in (recovery_dir, generated_dir):
+            if target and target.exists():
+                resolved = target.resolve()
+                allowed_root = (ROOT / 'archive' / 'resource_manifests' / 'recovery').resolve()
+                allowed_gen = (_folder(record['platform']) / 'generated').resolve()
+                if not (resolved.is_relative_to(allowed_root) or resolved.is_relative_to(allowed_gen)):
+                    raise ValueError('拒绝清理受管目录外的文件')
+                if os.name == 'nt':
+                    from save_slot_manager import _recycle_save_files
+                    _recycle_save_files([resolved])
+                else:
+                    dest = ROOT / 'archive' / 'resource_manifests' / 'recycled' / f'purged_{ident}_{uuid.uuid4().hex[:8]}_{resolved.name}'
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(resolved, dest)
+        state['profiles'].pop(ident, None)
+        _save(state)
+        return get_status()
+
+
+def delete_manifest(data):
+    """Recycle a saved bundle, remove an active derived profile, or purge one from recovery."""
+    from cdn_transfer_control import gate
+
+    if not isinstance(data, dict):
+        raise ValueError('请求体必须为JSON对象')
+    if set(data) == {'id'}:
+        ident = _id(data['id'])
+        with gate.maintenance():
+            with _LOCK:
+                existing = _state().get('profiles', {}).get(ident)
+            if existing and existing.get('origin') == 'derived' and existing.get('removed'):
+                return dict(kind='purged', id=ident, catalogue=_purge_recycled_profile(ident))
+            return dict(kind='derived', id=ident, catalogue=remove_profile(ident))
+    if set(data) != {'platform', 'filename'}:
+        raise ValueError('请指定派生方案ID，或同时指定渠道和主清单文件名')
+
+    from cdn_download_index import MANIFEST_NAME, VOICE_LANGUAGES, saved_main_manifests, voice_manifest_names
+    from fetch_manifests import PLATFORM_MANIFESTS
+    from res_version_manager import VERSION_CONFIGS
+
+    platform, filename = data['platform'], data['filename']
+    folder = _folder(platform)
+    if not isinstance(filename, str) or not MANIFEST_NAME.fullmatch(filename):
+        raise ValueError('主清单文件名无效')
+    if folder.resolve() != ROOT.resolve() / 'static_resources' / platform:
+        raise ValueError('清单渠道目录无效')
+    package, hashes = voice_manifest_names(filename, VOICE_LANGUAGES)
+
+    with gate.maintenance(), _LOCK:
+        profiles = [row for row in _records(_state()).values() if row['platform'] == platform]
+        protected = set(PLATFORM_MANIFESTS[platform])
+        for config in VERSION_CONFIGS.copy().values():
+            assets = config.get('assethash')
+            main = assets.get(platform) if isinstance(assets, dict) else None
+            if isinstance(main, str) and MANIFEST_NAME.fullmatch(main):
+                protected.add(main)
+                version_package, version_hashes = voice_manifest_names(main, VOICE_LANGUAGES)
+                protected.update((version_package, *version_hashes.values()))
+        for profile in profiles:
+            protected.add(profile['assethash'])
+            protected.update(profile.get('voice_files', {}))
+        if filename.casefold() in {name.casefold() for name in protected}:
+            raise ValueError('此清单已登记或由启动配置引用，请从分发方案管理')
+
+        saved = saved_main_manifests(folder)
+        if filename not in saved:
+            raise ValueError('本渠道没有此主清单')
+        for other in saved:
+            if other != filename:
+                other_package, other_hashes = voice_manifest_names(other, VOICE_LANGUAGES)
+                protected.update((other_package, *other_hashes.values()))
+
+        paths = [Path(integrity.safe_path(folder, filename))]
+        retained_voice = []
+        for name in (package, *hashes.values()):
+            path = Path(integrity.safe_path(folder, name))
+            if not path.is_file():
+                continue
+            if name in protected:
+                retained_voice.append(name)
+            else:
+                paths.append(path)
+
+        # Move the bundle together so the shell handles a single recycle item.
+        staging = folder / ('.manifest-recycle-' + uuid.uuid4().hex)
+        destination = ROOT / 'archive/resource_manifests/recycled' / staging.name
+        staging.mkdir()
+        moved = []
+        try:
+            for path in paths:
+                path.replace(staging / path.name)
+                moved.append(path)
+            _recycle(staging, destination)
+        except (OSError, ValueError):
+            for path in reversed(moved):
+                staged = staging / path.name
+                if staged.is_file():
+                    staged.replace(path)
+            raise
+        return dict(kind='saved', platform=platform, filename=filename,
+                    recycled_files=[path.name for path in paths], retained_voice=retained_voice)
+
+
+def _effective(platform, *, local_pc=False):
     state = _state()
     rows = _records(state)
-    selection, row = _selection(state, rows, platform)
+    selection, row = _selection(state, rows, platform, local_pc=local_pc)
     return state, rows, selection, row
 
 
@@ -509,7 +663,7 @@ def get_platform_config(platform):
     """Compatibility adapter: assets belong to their real native source build."""
     import res_version_manager as versions
     with _LOCK:
-        _, rows, _, row = _effective(platform)
+        _, rows, _, row = _effective(platform, local_pc=True)
         base = row if row['origin'] == 'native' else rows[row['base_id']]
         cfg = versions.get_version_config(base['resource_version']) if base['resource_version'] in versions.VERSION_CONFIGS else {}
         cfg.update(version=base['resource_version'], version_name=base['version_name'])
@@ -517,11 +671,11 @@ def get_platform_config(platform):
         return cfg
 
 
-def resolve_connection_version(platform, reported=''):
+def resolve_connection_version(platform, reported='', *, local_pc=False):
     """A copied manifest's advertised build never replaces its native BASE."""
     import res_version_manager as versions
     with _LOCK:
-        _, rows, _, row = _effective(platform)
+        _, rows, _, row = _effective(platform, local_pc=local_pc)
         base = row if row['origin'] == 'native' else rows[row['base_id']]
         native = base['resource_version']
         reason = 'configured_native_base'
@@ -543,8 +697,7 @@ def resolve_connection_version(platform, reported=''):
 def _install_target(configured_app, client_app):
     if configured_app != 'auto':
         return str(configured_app)
-    requested = str(client_app).strip() if type(client_app) in (str, int) else ''
-    return requested if re.fullmatch(r'[1-9][0-9]{0,3}', requested) else None
+    return parse_app_version(client_app)
 
 
 def get_effective_app_version(platform, client_app=None):
@@ -555,10 +708,10 @@ def get_effective_app_version(platform, client_app=None):
         return _install_target(cfg_app, client_app)
 
 
-def distribution_entries(platform, app_version=None):
-    """Use explicit installation metadata when available, otherwise a list."""
+def distribution_entries(platform, app_version=None, *, local_pc=False):
+    """Select one resource entry and keep installation metadata independent."""
     with _LOCK:
-        _, rows, selection, selected = _effective(platform)
+        _, rows, selection, selected = _effective(platform, local_pc=local_pc)
         base = selected if selected['origin'] == 'native' else rows[selected['base_id']]
 
         target_app = _install_target(selection['app_version'], app_version)
@@ -576,7 +729,7 @@ def distribution_entries(platform, app_version=None):
         return [dict(app_version=target_app or row['app_version'], install_version=target_app,
             manifest_app_version=row['app_version'],
             resource_version=row['resource_version'], version_name=row['version_name'],
-            assethash=row['assethash'], profile_id=row['id'],
+            assethash=row['assethash'], profile_id=row['id'], selection_source=selection['selection_source'],
             download_path=f'/{platform}/resources/profiles/{row["id"]}/', source_version=base['resource_version'])]
 
 
@@ -585,7 +738,7 @@ def get_ios_manifest(_cfg, app_version):
     return entries[0] if entries else None
 
 
-def resolve_resource(path, platform, *, allow_install_alias=True):
+def resolve_resource(path, platform, *, allow_install_alias=True, local_pc=False):
     """Return (handled, local path). None path means deny, never recapture."""
     match = re.fullmatch(r'/(pc|android|ios)/resources/profiles/([a-zA-Z0-9_-]+)/([^/]+)', path)
     if not match:
@@ -604,7 +757,7 @@ def resolve_resource(path, platform, *, allow_install_alias=True):
                         return True, str(_main_path(resolved))
         if filename.startswith(('voice_package_list_', 'voice_hash_')):
             with _LOCK:
-                _, rows, _, selected = _effective(platform)
+                _, rows, _, selected = _effective(platform, local_pc=local_pc)
                 candidates = [selected] + [r for r in rows.values() if r.get('bundled_compat') and r['ready']
                     and r['platform'] == platform and r['base_id'] == selected['id']]
                 for row in candidates:
@@ -715,18 +868,13 @@ def commit_official_bundles(plans, commit_version):
 
 def configure_startup(selector='auto', client_dir=None, profiles=()):
     """Initialize channel values; never change gameplay or non-PC from probing."""
-    global _pc_hint
-    import res_version_manager as versions
+    global _pc_client_dir
     with _LOCK:
         state = _state()
         rows = _records(state)
-        _pc_hint = None
+        _pc_client_dir = (client_dir or '') if _windows_host() else None
         _startup.clear()
-        if _windows_host() and str(selector).lower() == 'auto':
-            info = versions.detect_client_resource_version(client_dir)
-            _pc_hint = next((r['id'] for r in rows.values() if r['origin'] == 'native'
-                and r['platform'] == 'pc' and r['ready'] and not r.get('manual_only') and r['sha256'] == info.get('sha256')), None)
-        elif str(selector).isdigit():
+        if str(selector).isdigit():
             for platform in PLATFORMS:
                 found = next((r for r in rows.values() if r['origin'] == 'native' and r['ready']
                     and r['platform'] == platform and r['resource_version'] == str(selector)), None)

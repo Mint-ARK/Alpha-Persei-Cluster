@@ -532,6 +532,30 @@ c.ensure_file(spec,root,opener,deadline=time.monotonic()+5)
                     process.wait(timeout=3)
         self.assertEqual(len(list(self.root.glob('*.opened'))), 1)
         self.assertEqual((self.root / self.spec.filename).read_bytes(), self.payload)
+        self.assertFalse(list(self.root.glob('*.ys.lock')))
+
+    def test_distinct_downloads_share_lock_storage_without_serializing(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        payloads = [f'parallel asset {index}'.encode() for index in range(3)]
+        entered = threading.Barrier(len(payloads))
+
+        def download(payload):
+            spec = core.ObjectSpec(md5(payload) + '.ys', len(payload))
+            def upstream(*args):
+                entered.wait(timeout=5)
+                return Connection(), Response(payload)
+            return Path(core.ensure_file(spec, self.root, upstream)).read_bytes()
+
+        with ThreadPoolExecutor(max_workers=len(payloads)) as pool:
+            self.assertEqual(list(pool.map(download, payloads)), payloads)
+        self.assertFalse(list(self.root.glob('*.ys.lock')))
+        if os.name == 'nt':
+            tables = list(self.root.glob('*.lock'))
+            self.assertEqual(len(tables), 1)
+            self.assertEqual(tables[0].stat().st_size, 0)
+        else:
+            self.assertFalse(list(self.root.glob('*.lock')))
 
     def _parallel_validation(self, path, spec, outcome, expected=True):
         """Hold a leader until all twelve other requests have joined its flight."""

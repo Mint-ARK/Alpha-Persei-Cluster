@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import {
+  Ban,
   ShoppingBag,
   RotateCcw,
   Sparkles,
@@ -10,8 +11,6 @@ import {
   Check,
   Store,
   Tag,
-  Ban,
-  CheckCircle2,
 } from 'lucide-react'
 import {
   Button,
@@ -20,8 +19,10 @@ import {
   cn,
 } from '@heroui/react'
 import { PageHeader, StatCard } from '../components/kit'
+import { confirmAction } from '../components/ConfirmDialog'
 import { ItemSlot } from '../components/ItemSlot'
 import { useServer } from '../lib/serverContext'
+import { toast } from '../lib/toast'
 import {
   fetchShopCatalog,
   fetchShopGoods,
@@ -83,14 +84,8 @@ export default function ShopPanel() {
   const [filterSoldOutOnly, setFilterSoldOutOnly] = useState(false)
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
 
-  // 3. GM 操作状态与轻量 Toast 提示
+  // 3. GM 操作状态
   const [actionLoading, setActionLoading] = useState(false)
-  const [toastMsg, setToastMsg] = useState<{ text: string; tone: 'success' | 'warning' | 'danger' } | null>(null)
-
-  const showToast = useCallback((text: string, tone: 'success' | 'warning' | 'danger' = 'success') => {
-    setToastMsg({ text, tone })
-    setTimeout(() => setToastMsg(null), 3500)
-  }, [])
 
   // 加载商店目录与综合指标
   const loadCatalogAndStats = useCallback(async () => {
@@ -195,27 +190,37 @@ export default function ShopPanel() {
 
   // GM 核心功能：仅刷新周期售罄商品（重置每日/每周/每月限购、每日商店与每日体力）
   const handleResetPurchase = async (targetShopId?: number) => {
-    setActionLoading(true)
     const sid = targetShopId
+    const confirmed = await confirmAction({
+      title: sid !== undefined ? `刷新商店 #${sid} 周期商品确认` : '全服商店周期重置确认',
+      message:
+        sid !== undefined
+          ? `确定要重置商店 #${sid} 的周期限购与售罄状态吗？`
+          : '确定要重置全服 115 个交易区的周期限购、每日商店与每日体力购买次数吗？',
+      detail: '永久限购、直购礼包与换装皮肤受保护不会被误清除。',
+      confirmText: sid !== undefined ? '确认刷新本商店' : '确认全服重置',
+      tone: 'warning',
+    })
+    if (!confirmed) return
+    setActionLoading(true)
     try {
       const res = await resetShopPurchase(activeUid, sid)
       if (res.code === 0) {
-        showToast(
+        toast.success(
           res.msg ||
             (sid !== undefined
               ? `商店 #${sid} 周期限购已重置，售罄商品已全部恢复！`
               : '全服周期商品已刷新，每日商店与每日体力已恢复！'),
-          'success'
         )
         await Promise.all([
           loadCatalogAndStats(),
           loadGoods(selectedShopId),
         ])
       } else {
-        showToast(res.msg || '刷新周期商品失败', 'danger')
+        toast.danger(res.msg || '刷新周期商品失败')
       }
     } catch (e: any) {
-      showToast(`网络异常: ${e?.message || e}`, 'danger')
+      toast.danger(`网络异常: ${e?.message || e}`)
     } finally {
       setActionLoading(false)
     }
@@ -251,25 +256,6 @@ export default function ShopPanel() {
           </div>
         }
       />
-
-      {/* Toast 提示横幅 */}
-      {toastMsg && (
-        <div
-          className={cn(
-            'flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium transition-all shadow-sm',
-            toastMsg.tone === 'success' && 'bg-success/15 border border-success/30 text-success',
-            toastMsg.tone === 'warning' && 'bg-warning/15 border border-warning/30 text-warning',
-            toastMsg.tone === 'danger' && 'bg-danger/15 border border-danger/30 text-danger'
-          )}
-        >
-          {toastMsg.tone === 'success' ? (
-            <CheckCircle2 className="size-4 shrink-0" />
-          ) : (
-            <Ban className="size-4 shrink-0" />
-          )}
-          <span>{toastMsg.text}</span>
-        </div>
-      )}
 
       {/* 四大 StatCard 统计卡片 */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

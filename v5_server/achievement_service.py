@@ -783,24 +783,18 @@ class AchievementService:
                     if req_stage in cleared_stages or any((s % 1000) >= (req_stage % 1000) for s in cleared_stages):
                         update_item_progress(aid, need)
 
-        # 6. 后宅设施与宿舍 (Condition 2001, 2004, 2006)
+        # 6. 后宅设施与宿舍 (Condition 2001, 2004)
         # 餐厅设施总等级
         can_rows = self.db.query("SELECT SUM(level) as s FROM backhome_canteen_furniture WHERE uid=?", (uid,))
         can_lv = int(can_rows[0]["s"] or 0) if (can_rows and can_rows[0].get("s")) else 0
         for item in _CFG_BY_COND.get(2001, []):
             update_item_progress(item["id"], can_lv)
 
-        # 宿舍解锁数
-        dorm_rows = self.db.query("SELECT COUNT(*) as cnt FROM backhome_dorm WHERE uid=?", (uid,))
+        # 公共大厅 ID 5 不计入私人宿舍解锁数。
+        dorm_rows = self.db.query("SELECT COUNT(*) as cnt FROM backhome_dorm WHERE uid=? AND dorm_id>=6", (uid,))
         dorm_cnt = int(dorm_rows[0]["cnt"] or 0) if dorm_rows else 0
         for item in _CFG_BY_COND.get(2004, []):
             update_item_progress(item["id"], dorm_cnt)
-
-        # 后宅家具总数
-        furn_rows = self.db.query("SELECT SUM(num) as s FROM backhome_furniture WHERE uid=?", (uid,))
-        furn_cnt = int(furn_rows[0]["s"] or 0) if (furn_rows and furn_rows[0].get("s")) else 0
-        for item in _CFG_BY_COND.get(2006, []):
-            update_item_progress(item["id"], furn_cnt)
 
         # 7. 钥从超越 (Condition 210)
         srv_rows = self.db.query("SELECT stage FROM servant WHERE uid=?", (uid,))
@@ -1522,14 +1516,12 @@ def _on_dorm_action(ctx, uid, **kwargs):
     svc = AchievementService.get_instance(getattr(ctx, "db", None))
     if action_type == "furniture":
         svc.trigger_condition(uid, 2005, delta=1, ctx=ctx)
-        svc.trigger_condition(uid, 2006, delta=1, ctx=ctx)
         svc.reconcile_achievements(uid, ctx=ctx)
     elif action_type in ("commission", "commission_submit"):
         svc.trigger_condition(uid, 2002, delta=1, ctx=ctx)
     elif action_type in ("cook", "feed"):
         svc.trigger_condition(uid, 2003, delta=1, ctx=ctx)
     elif action_type == "dorm_unlock":
-        svc.trigger_condition(uid, 2004, delta=1, ctx=ctx)
         svc.reconcile_achievements(uid, ctx=ctx)
     elif action_type == "canteen":
         svc.trigger_condition(uid, 2001, delta=1, ctx=ctx)
@@ -1539,7 +1531,7 @@ def _on_dorm_action(ctx, uid, **kwargs):
 @bus.subscribe(Events.DORM_GIFT)
 def _on_dorm_gift(ctx, uid, **kwargs):
     svc = AchievementService.get_instance(getattr(ctx, "db", None))
-    svc.trigger_condition(uid, 2003, delta=1, ctx=ctx)
+    svc.trigger_condition(uid, 2006, delta=1, ctx=ctx)
 
 
 @bus.subscribe(Events.CHIP_UNLOCK)

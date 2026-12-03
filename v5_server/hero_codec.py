@@ -283,7 +283,6 @@ _HERO_JSON_COLUMNS = {
     "skill_intensify": (list, []),
     "equip_slot": (dict, {}),
     "chip_state": ((dict, list), {}),
-    "relation_net": (list, []),
     "clear_mission_list": (list, []),
 }
 
@@ -296,7 +295,7 @@ def initial_hero_row(hero_id, star, now_ts=0):
         weapon_exp=0, weapon_break=0, weapon_servant_uid=0, servant='[]',
         using_astrolabe='[]', unlock_astrolabe='[]', using_skin=hid, break_level=0,
         exclusive_skill_list='[]', weapon_module_level=0, skill_intensify='[]',
-        battle_using_skin=hid, clear_times=0, unlock=1, equip_slot='[]',
+        battle_using_skin=hid, clear_times=0, clear_mission_list='[]', unlock=1, equip_slot='[]',
         module_level=0, module_assignment=0, chip_state='[]', update_ts=int(now_ts),
         is_favorite=0, trust_level=0, trust_exp=0, trust_mood=1,
         relation_net='[]', battle_win_times=0)
@@ -306,14 +305,23 @@ def _initial_defaults_for_save(row, *, enabled):
     """Project missing new-save fields without rewriting legacy save contents."""
     if enabled:
         defaults = initial_hero_row(row['id'], row.get('star') or 0)
-        # This wire-only field has no hero table column, so it cannot be
-        # allowed to survive from a captured hero's completed missions.
-        defaults['clear_mission_list'] = []
         row = dict(row)
         for key, value in defaults.items():
             if row.get(key) is None:
                 row[key] = value
     return row
+
+
+def normalize_relation_net(value):
+    """Read either the saved tier list or the wrapper written by old imports."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return []
+    if isinstance(value, dict):
+        value = value.get("tier_list")
+    return [tier for tier in value if isinstance(tier, dict)] if isinstance(value, list) else []
 
 
 def normalize_hero_db_row(row):
@@ -331,6 +339,8 @@ def normalize_hero_db_row(row):
         if not isinstance(value, expected):
             value = empty_value
         normalized[column] = value
+    if normalized.get("relation_net") is not None:
+        normalized["relation_net"] = normalize_relation_net(normalized["relation_net"])
     return normalized
 
 

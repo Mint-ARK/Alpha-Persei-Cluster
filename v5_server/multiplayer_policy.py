@@ -20,7 +20,8 @@ BLOCKED_FAMILIES = (
 )
 BLOCKED_COMMANDS = frozenset((
     57002, 57003, 57004, 57005, 57006, 57007, 57008, 57009,
-    58050, 58051, 58058, 58059, 58060, 58061,
+    # CS 58058 initializes the local dorm through a read-only empty visit response.
+    58050, 58051, 58059, 58060, 58061,
     58160, 58161, 58176, 58177, 58178, 58179, 58180, 58181,
     58182, 58183, 58184, 58185,
     *range(58204, 58218),

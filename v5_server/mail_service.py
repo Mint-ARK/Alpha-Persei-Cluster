@@ -21,13 +21,15 @@ import json
 import time
 import logging
 import threading
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from uuid import uuid4
 from inventory_service import InventoryService, ItemType, _get_equip_map
 from event_bus import bus, Events
 from operation_notifications import checkpoint_notifications, restore_notifications
 
 logger = logging.getLogger("mail_service")
-_send_mail_lock = threading.Lock()
+_send_mail_lock = threading.RLock()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SPECIAL_LETTERS_PATH = os.path.join(BASE_DIR, "special_letters.json")
@@ -59,10 +61,48 @@ def _load_panel_historical_items():
 
 
 def gm_mail_attachment_restriction(db, item_id):
+    if 12001 <= item_id <= 12005:
+        return f"物品 ID {item_id} 属于展示图标，无法加入 GM 邮件"
+    if 4600000 <= item_id <= 4609999:
+        return f"物品 ID {item_id} 属于限时大厅装扮，无法加入 GM 邮件"
     hidden_ranges, visible_ids = _load_panel_historical_items()
     if item_id not in visible_ids and any(first <= item_id <= last for first, last in hidden_ranges):
         return f"物品 ID {item_id} 是历史活动物品，仅供查看，无法加入 GM 邮件"
     return mail_attachment_restriction(db, item_id)
+
+
+def read_mail_dispatch_history(reader, uid):
+    if not reader.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ops_common'"):
+        return []
+    rows = reader.query(
+        "SELECT value_json FROM ops_common WHERE uid=? AND kind IN ('gm_mail','ai_chat_mail') "
+        "ORDER BY json_extract(value_json,'$.sent_at') DESC, rowid DESC LIMIT 200",
+        (uid,),
+    )
+    return [json.loads(row["value_json"]) for row in rows]
+
+
+def normalize_mail_attachments(attachments, *, keep_ai_metadata=False):
+    normalized = []
+    for item in attachments or ():
+        if isinstance(item, dict):
+            item_id = int(item.get("id") or item.get("item_id") or 0)
+            count = int(item.get("number") or item.get("count") or item.get("num") or item.get("item_num") or 0)
+            name = str(item.get("name") or "")
+        elif isinstance(item, (list, tuple)) and len(item) >= 2:
+            item_id, count = int(item[0]), int(item[1])
+            name = ""
+        else:
+            continue
+        if item_id > 0 and count > 0:
+            row = {"id": item_id, "number": count, "name": name}
+            if keep_ai_metadata and isinstance(item, dict):
+                if isinstance(item.get("category"), str):
+                    row["category"] = item["category"]
+                if type(item.get("player_specified")) is bool:
+                    row["player_specified"] = item["player_specified"]
+            normalized.append(row)
+    return normalized
 
 
 class MailService:
@@ -413,7 +453,8 @@ class MailService:
         if mid > 0:
             rows = _db.query("SELECT mail_id FROM mail WHERE uid=? AND mail_id=?", (uid, mid))
         else:
-            rows = _db.query("SELECT mail_id FROM mail WHERE uid=? AND read_flag=2 AND attach_flag!=1", (uid,))
+            rows = _db.query("SELECT mail_id FROM mail WHERE uid=? AND mail_type=1 "
+                             "AND COALESCE(star_state,0)=0 AND read_flag=2 AND attach_flag!=1", (uid,))
         deleted_ids = [r["mail_id"] for r in rows]
         if deleted_ids:
             ph = ",".join(["?"] * len(deleted_ids))
@@ -500,9 +541,81 @@ class MailService:
                     raise
             return 0
 
+    def send_ai_chat_mail(self, db, uid, char_id, user_msg_id, title, content, attachments, sender):
+        return self.send_audited_mail(
+            db, uid, title, content, attachments, sender, char_id=char_id, user_msg_id=user_msg_id,
+        )
+
+    def send_audited_mail(self, db, uid, title, content, attachments, sender, *, char_id=None, user_msg_id=None):
+        """Commit the mail and its durable, per-save audit record together."""
+        is_ai = user_msg_id is not None
+        kind = "ai_chat_mail" if is_ai else "gm_mail"
+        key = str(int(user_msg_id)) if is_ai else uuid4().hex
+        attachments = normalize_mail_attachments(attachments, keep_ai_metadata=is_ai)
+        with _send_mail_lock, db.transaction():
+            if is_ai:
+                existing = db.query(
+                    "SELECT value_json FROM ops_common WHERE uid=? AND kind=? AND item_id=?", (uid, kind, key),
+                )
+                if existing:
+                    return json.loads(existing[0]["value_json"]), False
+            if not db.user_exists(uid):
+                raise ValueError("当前存档没有该玩家")
+            mail_id = self.send_mail(uid, title, content, attachments=attachments, sender=sender, db=db)
+            if not mail_id:
+                raise RuntimeError("游戏邮件写入失败")
+            stored = db.query("SELECT send_time, attachment_json FROM mail WHERE uid=? AND mail_id=?",
+                              (uid, mail_id))[0]
+            if json.loads(stored["attachment_json"]) != [
+                {"id": row["id"], "number": row["number"]} for row in attachments
+            ]:
+                raise RuntimeError("实际入库附件与工具请求不一致")
+            sent_at = stored["send_time"]
+            record = {
+                "id": -int(user_msg_id) if is_ai else time.time_ns() // 1000,
+                "mail_id": mail_id, "uid": uid, "char_id": char_id,
+                "sender": sender, "title": title, "content": content, "attachments": attachments,
+                "attachments_count": len(attachments), "sent_at": sent_at,
+                "sent_at_str": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(sent_at)),
+                "status": "AI 已入库" if is_ai else "已入库", "source": "ai_chat" if is_ai else "gm",
+            }
+            db.execute(
+                "INSERT INTO ops_common (uid,kind,item_id,value_json) VALUES (?,?,?,?)",
+                (uid, kind, key, json.dumps(record, ensure_ascii=False)),
+            )
+        return record, True
+
     # =========================================================================
     #  二、修正者专属信件与生日档案红点消解核心业务
     # =========================================================================
+
+    def seed_collected_birthday_mail(self, uid, now_ts):
+        """把角色生日邮件正文加入待导出存档的普通邮件收藏页。"""
+        letters = self._SPECIAL_LETTERS_CACHE or []
+        templates = {int(row["id"]): row for row in self._TEMPLATES_CACHE or []}
+        template_ids = {int(letter["mail_id"]) for letter in letters}
+        if not letters or len(template_ids) != len(letters) or template_ids - templates.keys():
+            raise ValueError("角色生日邮件的收藏室目录与邮件模板不匹配")
+        db = self.db
+        existing = db.query("SELECT mail_id, template_id FROM mail WHERE uid=?", (uid,))
+        existing_templates = {row["template_id"] for row in existing}
+        next_id = max((row["mail_id"] for row in existing), default=1000) + 1
+        local_tz = timezone(timedelta(hours=8))
+        rows = []
+        for letter in letters:
+            template_id = int(letter["mail_id"])
+            if template_id in existing_templates:
+                continue
+            template = templates[template_id]
+            year, month, day = map(int, letter["date"].split(","))
+            sent = int(datetime(year, month, day, tzinfo=local_tz).timestamp())
+            content = json.dumps([template["desc"]], ensure_ascii=False)
+            rows.append((uid, next_id + len(rows), template_id, template["title"], template["sender"],
+                         content, sent, DEFAULT_FAR_FUTURE_EXPIRE, now_ts, now_ts))
+        db.executemany("INSERT INTO mail (uid,mail_id,template_id,title,sender,content_json,send_time,expire_time,"
+                       "collect_time,update_ts,mail_type,read_flag,attach_flag,star_state,attachment_json) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,2,2,2,1,'[]')", rows)
+        return len(rows)
 
     def get_special_letters(self, uid, db=None):
         """获取修正者专属信件列表（sc_30017）。

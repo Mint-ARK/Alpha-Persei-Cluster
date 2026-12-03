@@ -247,6 +247,22 @@ def on_special_challenge_rotation(ctx, uid, cycle_start_ts=0, now_ts=None, **kwa
 
 
 @bus.subscribe(Events.DAILY_RESET_5AM)
+def on_enchantment_challenge_daily_reset(ctx, uid, now_ts=None, **kwargs):
+    """An online player receives the same refreshed state as a new login."""
+    if not uid or getattr(ctx, 'db', None) is None or getattr(ctx, 'is_login_settlement', False):
+        return
+    if not callable(getattr(ctx, 'append_frame', None)):
+        return
+    from enchantment_challenge import snapshot
+    from middleware import DownFrame
+
+    payload = ctx.codec_encode("sc_42001", snapshot(ctx.db, uid, now_ts=now_ts))
+    if not payload:
+        raise ValueError("联合特勤每日状态编码失败")
+    ctx.append_frame(DownFrame(42001, payload))
+
+
+@bus.subscribe(Events.DAILY_RESET_5AM)
 def on_seizure_daily_reset(ctx, uid, now_ts=None, **kwargs):
     """结算介质攫取的跨天状态，并通知已在线的客户端。"""
     if not uid or getattr(ctx, 'db', None) is None:

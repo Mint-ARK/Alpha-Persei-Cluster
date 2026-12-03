@@ -88,8 +88,8 @@ def _frame(encode, command, data):
     return DownFrame(command, raw)
 
 
-def login_frames(db, uid, activities, encode):
-    now = int(time.time())
+def login_frames(db, uid, activities, encode, *, now_ts=None):
+    now = int(time.time() if now_ts is None else now_ts)
     return [_frame(encode, 64077, payload(db, uid, aid, now))
             for aid in sorted(open_activities(activities, now))]
 

@@ -9,11 +9,13 @@ gm_reader.py — GM 控制面板专用无锁只读查询层 (Read Channel / CQRS
 4. 【线程安全】：使用 threading.local() 为每个工作线程分配独立的只读连接，避免连接跨线程冲突。
 """
 import os
+import re
 import sys
 import time
 import json
 import sqlite3
 import threading
+from functools import lru_cache
 from pathlib import Path
 
 DEFAULT_DB = os.environ.get(
@@ -23,6 +25,36 @@ DEFAULT_DB = os.environ.get(
 
 _HEROES_CATALOG_CACHE = None
 _HERO_DETAILS_CATALOG_CACHE = None
+
+
+@lru_cache(maxsize=1)
+def _kernel_module_files():
+    return {os.path.normcase(str(file)): file.stem for file in Path(__file__).resolve().parent.glob('*.py')}
+
+
+def _kernel_module_runtime():
+    files = _kernel_module_files()
+    loaded = set()
+    for module in sys.modules.copy().values():
+        filename = getattr(module, '__file__', None)
+        if isinstance(filename, str):
+            name = files.get(os.path.normcase(os.path.abspath(filename)))
+            if name and not getattr(getattr(module, '__spec__', None), '_initializing', False):
+                loaded.add(name)
+    return dict(available=sorted(files.values()), loaded=sorted(loaded))
+
+
+@lru_cache(maxsize=1)
+def _server_build_version():
+    metadata_path = Path(__file__).with_name("build_metadata.json")
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    version = metadata.get("version") if isinstance(metadata, dict) else None
+    if isinstance(version, str) and re.fullmatch(r"v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", version):
+        return "v" + version.removeprefix("v")
+    return None
 
 
 def _get_heroes_catalog():
@@ -616,74 +648,96 @@ class GMReader:
         ctx = context or {}
         start_ts = ctx.get("start_time", now)
         local_uptime = max(0, now - start_ts)
-        cum_uptime = local_uptime + 312000
 
-        user_count = 1
         cnt_row = self.query_one("SELECT COUNT(1) as total FROM users")
-        if cnt_row and cnt_row.get("total"):
-            user_count = cnt_row["total"]
+        user_count = cnt_row["total"] if cnt_row else None
+        gw_port = ctx.get("gw_port", 8102)
+        game_port = ctx.get("game_port", 8105)
+        https_port = ctx.get("https_port")
+        battle_port = ctx.get("battle_port")
+        sdk_desc = f"{gw_port} 网关" + (f" / {https_port} HTTPS" if https_port else "")
+        game_desc = f"{game_port} TCP" + (f" / {battle_port} UDP" if battle_port else "")
 
         # 链路状态推导
-        sdk_state = "connected" if ctx.get("sdk_connected") else "ready"
+        sdk_state = ctx.get("sdk_state", "unknown")
         game_state = "connected" if ctx.get("game_connected") else "ready"
 
         modules = [
             # 1. 基础网络与接入网关 (8 项)
-            {"id": "server_net", "name": "server_net", "code": "8102 网关与客户端握手分流", "status": "就绪", "desc": "8102 端口 · 客户端分流与握手", "tone": "success"},
-            {"id": "core", "name": "core", "code": "8105 TCP 主循环与网络中枢", "status": "运行中", "desc": "8105 TCP · 核心网络驱动与长连接", "tone": "success"},
-            {"id": "login", "name": "login", "code": "登录洪流与会话管线 (LoginPipeline)", "status": "已挂载", "desc": "10043/10001/10011 登录洪流突发调度", "tone": "success"},
-            {"id": "battle_server", "name": "battle_server", "code": "6105 UDP 物理战斗服 (KCP)", "status": "已就绪", "desc": "20B对称无conv · 局内同步与战毕结算", "tone": "success"},
-            {"id": "https_sdk", "name": "https_sdk", "code": "443 HTTPS 原生 SDK 直通鉴权", "status": "已就绪", "desc": "免密直通/区服列表/适龄提示/公告接管", "tone": "success"},
-            {"id": "cdn_proxy", "name": "cdn_proxy", "code": "官方 CDN 智能穿透抓包网关", "status": "抓包中" if ctx.get("capture_enabled") else "本地模式", "desc": "双向流式零内存代理落盘", "tone": "accent" if ctx.get("capture_enabled") else "default"},
-            {"id": "dns_server", "name": "dns_server", "code": "本地轻量 UDP:53 DNS 服务", "status": "已就绪" if ctx.get("dns_enabled") else "本地拦截", "desc": "局域网域名解析与无感劫持", "tone": "success" if ctx.get("dns_enabled") else "default"},
-            {"id": "server_daemon", "name": "server_daemon", "code": "双进程守护与崩溃自愈巡检", "status": "已就绪", "desc": "心跳保活/异常捕获/崩溃自愈重启机制", "tone": "success"},
+            {"id": "server_net", "name": "server_net", "code": "网关与客户端握手分流", "desc": sdk_desc},
+            {"id": "core", "name": "core", "code": "TCP 主循环与网络中枢", "desc": game_desc},
+            {"id": "login", "name": "login", "code": "登录洪流与会话管线 (LoginPipeline)", "desc": "10043/10001/10011 登录洪流突发调度"},
+            {"id": "battle_server", "name": "battle_server", "code": "UDP 物理战斗服 (KCP)", "desc": "20B对称无conv · 局内同步与战毕结算"},
+            {"id": "https_sdk", "name": "https_sdk", "code": "HTTPS 原生 SDK 直通鉴权", "desc": "免密直通/区服列表/适龄提示/公告接管"},
+            {"id": "cdn_proxy", "name": "cdn_proxy", "code": "官方 CDN 智能穿透抓包网关", "desc": "双向流式零内存代理落盘"},
+            {"id": "dns_server", "name": "dns_server", "code": "本地轻量 UDP:53 DNS 服务", "desc": "局域网域名解析与无感劫持"},
+            {"id": "server_daemon", "name": "server_daemon", "code": "双进程守护与崩溃自愈巡检", "desc": "心跳保活/异常捕获/崩溃自愈重启机制"},
 
             # 2. 核心中枢、编解码与响应生成 (4 项)
-            {"id": "generator", "name": "generator", "code": "全协议响应生成器与动态组帧引擎", "status": "运行中", "desc": "业务查库/动态序列化/响应帧装配调度", "tone": "success"},
-            {"id": "codec", "name": "codec", "code": "协议编解码中枢 (Protobuf/结构体)", "status": "运行中", "desc": "200+ 协议双向序列化与动态逆向组包", "tone": "success"},
-            {"id": "account_db", "name": "account_db", "code": "SQLite 核心数据层 (217张业务表)", "status": "就绪", "desc": "每线程独立连接/事务管控/原子持久化", "tone": "success"},
-            {"id": "operations", "name": "operations", "code": "CS协议操作码与业务逻辑分发", "status": "已挂载", "desc": "操作类注册/协议分发/逻辑落库调度", "tone": "success"},
+            {"id": "generator", "name": "generator", "code": "全协议响应生成器与动态组帧引擎", "desc": "业务查库/动态序列化/响应帧装配调度"},
+            {"id": "codec", "name": "codec", "code": "协议编解码中枢 (Protobuf/结构体)", "desc": "200+ 协议双向序列化与动态逆向组包"},
+            {"id": "account_db", "name": "account_db", "code": "SQLite 核心数据层", "desc": "每线程独立连接/事务管控/原子持久化"},
+            {"id": "operations", "name": "operations", "code": "CS协议操作码与业务逻辑分发", "desc": "操作类注册/协议分发/逻辑落库调度"},
 
             # 3. 修正者养成与战术系统 (6 项)
-            {"id": "hero_service", "name": "hero_service", "code": "修正者养成与神格重构系统", "status": "已挂载", "desc": "63位自机全星级/等级/突破/跃迁", "tone": "success"},
-            {"id": "equip_service", "name": "equip_service", "code": "刻印赋能与专属钥从同调", "status": "已挂载", "desc": "82套专属刻印/品阶/神系重构", "tone": "success"},
-            {"id": "servant_service", "name": "servant_service", "code": "钥从觉醒与沉睡之子召唤系统", "status": "已挂载", "desc": "沉睡之子唤醒/神系专属钥从超越", "tone": "success"},
-            {"id": "chip_service", "name": "chip_service", "code": "修正者神格芯片管理系统", "status": "已挂载", "desc": "芯片插槽/方案配置/词条自检", "tone": "success"},
-            {"id": "cooperation_skill_server", "name": "cooperation_skill", "code": "连携奥义与组合技能中枢", "status": "已挂载", "desc": "连携出场计量/熟练度进度/奥义组合", "tone": "success"},
-            {"id": "team_server", "name": "team_server", "code": "预设编队与助战派遣服务", "status": "已挂载", "desc": "编队增量记录/关卡推荐阵容持久化", "tone": "success"},
+            {"id": "hero_service", "name": "hero_service", "code": "修正者养成与神格重构系统", "desc": "角色星级、等级、突破与跃迁"},
+            {"id": "equip_service", "name": "equip_service", "code": "刻印赋能与专属钥从同调", "desc": "刻印品阶与神系重构"},
+            {"id": "servant_service", "name": "servant_service", "code": "钥从觉醒与沉睡之子召唤系统", "desc": "沉睡之子唤醒/神系专属钥从超越"},
+            {"id": "chip_service", "name": "chip_service", "code": "修正者神格芯片管理系统", "desc": "芯片插槽/方案配置/词条自检"},
+            {"id": "cooperation_skill_server", "name": "cooperation_skill", "code": "连携奥义与组合技能中枢", "desc": "连携出场计量/熟练度进度/奥义组合"},
+            {"id": "team_server", "name": "team_server", "code": "预设编队与助战派遣服务", "desc": "编队增量记录/关卡推荐阵容持久化"},
 
             # 4. 资产、经济与物资流转 (5 项)
-            {"id": "inventory_service", "name": "inventory_service", "code": "背包物资与全道具资产管理", "status": "已挂载", "desc": "1,757项纯净资产/自选箱/表情原子差量", "tone": "success"},
-            {"id": "shop_service", "name": "shop_service", "code": "采购商城与计费货架交易系统", "status": "已挂载", "desc": "115个官方货架/限购管控与周期重置", "tone": "success"},
-            {"id": "mail_service", "name": "mail_service", "code": "全服邮件与系统奖励分发", "status": "已挂载", "desc": "补偿/附件/全局邮件分发通道", "tone": "success"},
-            {"id": "fatigue_service", "name": "fatigue_service", "code": "体力自然恢复与消耗结算服务", "status": "已挂载", "desc": "360秒滴答递增/耐力药剂核销/溢出暂存", "tone": "success"},
-            {"id": "periodic_gift_service", "name": "periodic_gift_service", "code": "周期连续时间礼包与月卡", "status": "已挂载", "desc": "7日/14日/月卡周期订阅管理", "tone": "success"},
+            {"id": "inventory_service", "name": "inventory_service", "code": "背包物资与全道具资产管理", "desc": "物品、自选箱与表情差量"},
+            {"id": "shop_service", "name": "shop_service", "code": "采购商城与计费货架交易系统", "desc": "限购管控与周期重置"},
+            {"id": "mail_service", "name": "mail_service", "code": "全服邮件与系统奖励分发", "desc": "补偿/附件/全局邮件分发通道"},
+            {"id": "fatigue_service", "name": "fatigue_service", "code": "体力自然恢复与消耗结算服务", "desc": "360秒滴答递增/耐力药剂核销/溢出暂存"},
+            {"id": "periodic_gift_service", "name": "periodic_gift_service", "code": "周期连续时间礼包与月卡", "desc": "7日/14日/月卡周期订阅管理"},
 
             # 5. 抽卡、关卡与核心玩法 (8 项)
-            {"id": "draw_service", "name": "draw_service", "code": "4大保底抽卡与防歪机制", "status": "已挂载", "desc": "199卡池全量清单/软保底线性递增", "tone": "success"},
-            {"id": "stage_service", "name": "stage_service", "code": "关卡章节与挑战进度预设", "status": "已挂载", "desc": "主线/困难/支线三表体系/一键全通", "tone": "success"},
-            {"id": "polyhedron_service", "name": "polyhedron_service", "code": "多维变量 (肉鸽玩法) 状态机", "status": "已挂载", "desc": "信标选择/终端强化/记忆宝藏探索", "tone": "success"},
-            {"id": "rogueteam_service", "name": "rogueteam_service", "code": "虚构推演 (肉鸽小队/88xxx) 状态机", "status": "已挂载", "desc": "28科技树/7列分支地图生成与多维掉落", "tone": "success"},
-            {"id": "weekly_challenge_service", "name": "weekly_challenge", "code": "历战轮回与黑区净化周常中枢", "status": "已挂载", "desc": "梦境再构/黑区异变/周期积分结算", "tone": "success"},
-            {"id": "autochess_service", "name": "autochess_service", "code": "决斗王自走棋 PVE/PVP 对弈", "status": "已挂载", "desc": "自走棋对弈状态机与羁绊结算", "tone": "success"},
-            {"id": "minigame_service", "name": "minigame_service", "code": "常驻小游戏与活动玩法调度", "status": "已挂载", "desc": "浮光绎曲音乐会/鸣律探微等", "tone": "success"},
-            {"id": "activity_lottery", "name": "activity_lottery", "code": "限时活动扭蛋与抽奖奖池引擎", "status": "已挂载", "desc": "活动代币消耗/分级奖池与大奖轮换", "tone": "success"},
+            {"id": "draw_service", "name": "draw_service", "code": "4大保底抽卡与防歪机制", "desc": "卡池配置与保底计数"},
+            {"id": "stage_service", "name": "stage_service", "code": "关卡章节与挑战进度预设", "desc": "主线/困难/支线三表体系/一键全通"},
+            {"id": "polyhedron_service", "name": "polyhedron_service", "code": "多维变量 (肉鸽玩法) 状态机", "desc": "信标选择/终端强化/记忆宝藏探索"},
+            {"id": "rogueteam_service", "name": "rogueteam_service", "code": "虚构推演 (肉鸽小队/88xxx) 状态机", "desc": "28科技树/7列分支地图生成与多维掉落"},
+            {"id": "weekly_challenge_service", "name": "weekly_challenge", "code": "历战轮回与黑区净化周常中枢", "desc": "梦境再构/黑区异变/周期积分结算"},
+            {"id": "autochess_service", "name": "autochess_service", "code": "决斗王自走棋 PVE/PVP 对弈", "desc": "自走棋对弈状态机与羁绊结算"},
+            {"id": "minigame_service", "name": "minigame_service", "code": "常驻小游戏与活动玩法调度", "desc": "浮光绎曲音乐会/鸣律探微等"},
+            {"id": "activity_lottery", "name": "activity_lottery", "code": "限时活动扭蛋与抽奖奖池引擎", "desc": "活动代币消耗/分级奖池与大奖轮换"},
 
             # 6. 好感羁绊与后宅休闲 (5 项)
-            {"id": "backhome_service", "name": "backhome_service", "code": "游园街委托与后宅烹饪经营", "status": "已挂载", "desc": "游园街委托/全菜谱研发/好感度", "tone": "success"},
-            {"id": "trust_service", "name": "trust_service", "code": "修正者好感度与心境羁绊系统", "status": "已挂载", "desc": "信物交互/心境物语/剧情语音解锁", "tone": "success"},
-            {"id": "oath_service", "name": "oath_service", "code": "修正者誓约系统与专属婚书", "status": "已挂载", "desc": "纯爱信物交付/誓约仪式/婚书落盘", "tone": "success"},
-            {"id": "peripheral_service", "name": "peripheral_service", "code": "外围系统与个性化偏好配置", "status": "已挂载", "desc": "大厅场景/音乐切换/名片装扮", "tone": "success"},
-            {"id": "archive_service", "name": "archive_service", "code": "图鉴档案与剧情画廊收集系统", "status": "已挂载", "desc": "敌兵图鉴/插画原画/音乐唱片收藏", "tone": "success"},
+            {"id": "backhome_service", "name": "backhome_service", "code": "游园街委托与后宅烹饪经营", "desc": "游园街委托/全菜谱研发/好感度"},
+            {"id": "trust_service", "name": "trust_service", "code": "修正者好感度与心境羁绊系统", "desc": "信物交互/心境物语/剧情语音解锁"},
+            {"id": "oath_service", "name": "oath_service", "code": "修正者誓约系统与专属婚书", "desc": "纯爱信物交付/誓约仪式/婚书落盘"},
+            {"id": "peripheral_service", "name": "peripheral_service", "code": "外围系统与个性化偏好配置", "desc": "大厅场景/音乐切换/名片装扮"},
+            {"id": "archive_service", "name": "archive_service", "code": "图鉴档案与剧情画廊收集系统", "desc": "敌兵图鉴/插画原画/音乐唱片收藏"},
 
             # 7. 中枢引擎与周期调度 (6 项)
-            {"id": "ai_bot_service", "name": "ai_bot_service", "code": "AI 修正者大语言对话中枢", "status": "已挂载", "desc": "多模型大语言交互与人设拟真", "tone": "success"},
-            {"id": "achievement_service", "name": "achievement_service", "code": "成就动态自愈引擎中枢", "status": "已挂载", "desc": "478/478全成就实时驱动与弹窗", "tone": "success"},
-            {"id": "event_bus", "name": "event_bus", "code": "全局事件总线引擎 (EventBus)", "status": "运行中", "desc": "STAGE_PASS/HERO_UP/ITEM_CHANGE核心广播", "tone": "success"},
-            {"id": "task_listener", "name": "task_listener", "code": "日常与周常任务驱动监听器", "status": "已挂载", "desc": "任务目标判定/进度更新/一键领奖", "tone": "success"},
-            {"id": "illustrated_listener", "name": "illustrated_listener", "code": "图鉴全量解锁与动态索引体系", "status": "已挂载", "desc": "自机立绘/怪物/神系情报实时穿透", "tone": "success"},
-            {"id": "lazy_timer", "name": "lazy_timer", "code": "跨日刷新与周期惰性定时引擎", "status": "运行中", "desc": "自然日刷新判定/心跳脉冲/跨周重置", "tone": "success"},
+            {"id": "ai_bot_service", "name": "ai_bot_service", "code": "AI 修正者大语言对话中枢", "desc": "多模型大语言交互与人设拟真"},
+            {"id": "achievement_service", "name": "achievement_service", "code": "成就动态自愈引擎中枢", "desc": "成就进度与弹窗事件"},
+            {"id": "event_bus", "name": "event_bus", "code": "全局事件总线引擎 (EventBus)", "desc": "STAGE_PASS/HERO_UP/ITEM_CHANGE核心广播"},
+            {"id": "task_listener", "name": "task_listener", "code": "日常与周常任务驱动监听器", "desc": "任务目标判定/进度更新/一键领奖"},
+            {"id": "illustrated_listener", "name": "illustrated_listener", "code": "图鉴全量解锁与动态索引体系", "desc": "自机立绘/怪物/神系情报实时穿透"},
+            {"id": "lazy_timer", "name": "lazy_timer", "code": "跨日刷新与周期惰性定时引擎", "desc": "自然日刷新判定/心跳脉冲/跨周重置"},
         ]
+
+        module_runtime = _kernel_module_runtime()
+        available = set(module_runtime['available'])
+        loaded = set(module_runtime['loaded'])
+        for row in modules:
+            module = row['id']
+            if module == 'https_sdk' and sdk_state == 'ready':
+                state, status, tone = 'serving', '监听就绪', 'success'
+            elif module == 'https_sdk' and sdk_state == 'error':
+                state, status, tone = 'error', '监听失败', 'danger'
+            elif module == 'battle_server' and battle_port == 0:
+                state, status, tone = 'disabled', '已关闭', 'default'
+            elif module in loaded:
+                state, status, tone = 'loaded', '已加载', 'success'
+            elif module in available:
+                state, status, tone = 'available', '待加载', 'default'
+            else:
+                state, status, tone = 'unknown', '状态未上报', 'default'
+            row.update(runtime_state=state, status=status, tone=tone)
 
         sign_data = self.get_month_sign_days(uid=ctx.get("default_uid"))
 
@@ -745,27 +799,26 @@ class GMReader:
             "server_time": now,
             "sdk_link": {
                 "state": sdk_state,
-                "port": ctx.get("gw_port", 8102),
-                "https_port": 443,
-                "desc": "8102 网关 / 443 HTTPS 就绪"
+                "port": gw_port,
+                "https_port": https_port,
+                "desc": sdk_desc,
             },
             "game_link": {
                 "state": game_state,
-                "port": ctx.get("game_port", 8105),
-                "udp_port": 6105,
-                "desc": "8105 TCP 主循环 / 6105 UDP 就绪"
+                "port": game_port,
+                "udp_port": battle_port or None,
+                "desc": game_desc,
             },
             "uptime": {
                 "local_seconds": local_uptime,
                 "local_formatted": f"{local_uptime // 3600}小时 {(local_uptime % 3600) // 60}分 {local_uptime % 60}秒",
-                "cumulative_seconds": cum_uptime,
-                "cumulative_formatted": f"{cum_uptime // 3600}小时 {(cum_uptime % 3600) // 60}分"
             },
             "uptime_seconds": local_uptime,
             "uptime_formatted": f"{local_uptime // 3600}h {(local_uptime % 3600) // 60}m",
             "platforms": ["iOS", "PC", "Android"],
-            "platform_info": "307_229 协议资源自适应分发",
+            "platform_info": f"默认资源 Build {ctx['res_version']}" if ctx.get('res_version') else None,
             "modules": modules,
+            "module_runtime": module_runtime,
             "sign_in": sign_data,
             "metrics": {
                 "memory_mb": mem_mb,
@@ -776,10 +829,10 @@ class GMReader:
             "gw_port": ctx.get("gw_port", 8102),
             "host_ip": ctx.get("host_ip", "127.0.0.1"),
             "default_uid": ctx.get("default_uid", 2174928301),
-            "online_users": 1,
+            "online_users": ctx.get("online_users"),
             "total_users": user_count,
             "capture_enabled": ctx.get("capture_enabled", False),
-            "version": "v5.2.1-sandbox",
+            "version": _server_build_version(),
             "db_name": os.path.basename(self.db_path) if hasattr(self, "db_path") and self.db_path else "account.db",
         }
 

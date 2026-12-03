@@ -80,6 +80,29 @@ class PointRewardTests(MemoryTests):
         cold=codec.decode(generator.gen_payload(60107,uid=UID,db=self.db),'sc_60107')
         self.assertIn(24190001,cold['reward_info_list'])
 
+    def test_legacy_event_claim_is_scoped_and_blocks_regrant(self):
+        from transport import pack_down
+
+        reward_id = 24190001
+        cfg = point.CATALOG[str(reward_id)]
+        self.grant(cfg['need_item_id'], cfg['need'])
+        for seq, cmd, body in ((1, 85101, {'reward_list': [reward_id, 363970101]}),
+                               (2, 10201, {}), (3, 85101, {'reward_list': [24190002]})):
+            raw = codec.encode(f'sc_{cmd}', body)
+            self.db.execute('INSERT INTO login_push(seq,cmd,header,payload) VALUES(?,?,?,?)',
+                            (seq, cmd, pack_down(cmd), raw))
+        with patch.object(generator, 'LEGACY_UID', UID):
+            self.assertEqual(point.event_claim_payload(self.db, UID), {'reward_list': [reward_id]})
+            self.assertEqual(point.event_claim_payload(self.db, UID + 1), {'reward_list': []})
+            self.assertEqual(point.event_claim_payload(self.db, UID, allow_recorded_fallback=False), {'reward_list': []})
+            before = self.state()
+            self.assertNotEqual(self.claim([reward_id])[0]['result'], 0)
+            self.assertEqual(self.state(), before)
+            self.db.set_system_config('save.profile', 'capture_import_v1')
+            self.assertEqual(self.claim([reward_id])[0]['result'], 0)
+            self.assertEqual(point.event_claim_payload(self.db, UID), {'reward_list': [reward_id]})
+            self.assertNotEqual(self.claim([reward_id])[0]['result'], 0)
+
     def test_whole_batch_rejects_duplicates_unknowns_unqualified_and_already_claimed(self):
         self.grant(79,10)
         for ids in ([363970101,363970101],[363970101,99999001],[363970101,363970102]):
@@ -115,6 +138,28 @@ class PointRewardTests(MemoryTests):
         state=next(codec.decode(f['payload'],'sc_88309') for f in response.frames if f['sc']==88309)
         self.assertEqual(state['reward_list'],[110102,110101])
         before=self.state();self.assertNotEqual(self.claim([110102])[0]['result'],0);self.assertEqual(self.state(),before)
+
+    def test_quanzhou_booklet_uses_legacy_and_current_claims_without_regranting(self):
+        from quanzhou_collection import CHILD_ACTIVITY
+
+        old_id, new_id = 32364101, 32364102
+        self.visible.append(dict(activity_id=CHILD_ACTIVITY, state=1, start_time=1, stop_time=NOW + 86400))
+        self.db.execute('INSERT OR REPLACE INTO item_catalog(id,type) VALUES(77,1)')
+        for item_id, _ in point.CATALOG[str(new_id)]['reward']:
+            if item_id in (1, 2):
+                continue
+            item_type, _ = ITEM_TYPES[item_id]
+            self.db.execute('INSERT OR REPLACE INTO item_catalog(id,type) VALUES(?,?)', (item_id, item_type))
+        self.grant(77, 2)
+        self.db.execute('INSERT INTO quanzhou_level_progress(uid,activity_id,level,reward_id_list) VALUES(?,?,?,?)',
+                        (UID, CHILD_ACTIVITY, 10, json.dumps([old_id])))
+        before = self.state()
+        self.assertNotEqual(self.claim([old_id, new_id])[0]['result'], 0)
+        self.assertEqual(self.state(), before)
+        self.assertEqual(self.claim([new_id])[0]['result'], 0)
+        self.assertNotEqual(self.claim([new_id])[0]['result'], 0)
+        state = codec.decode(generator.gen_payload(86037, uid=UID, db=self.db), 'sc_86037')
+        self.assertEqual(state, dict(activity_id=CHILD_ACTIVITY, point=2, reward_list=[old_id, new_id]))
 
     def test_native_batch_rewards_are_summed_and_all_registered_claims_are_recorded(self):
         self.score(323801,2)

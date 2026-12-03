@@ -29,6 +29,7 @@ case "${1:-}" in
   sudo sh server.sh install-service
 
 run 附加参数作为本次启动的初始配置；持久配置使用 setup。
+官服登录手动中转转档可在服务端目录执行 python3 main.py capture --help。
 --supervised 启用命令行托管，允许从控制面板保存并重启。
 CDN模式：--cdn-mode off|relay|cache（默认off）。relay仅穿透、不存盘，适合本地设备。
 --capture-cdn兼容开启存盘；--no-capture-cdn强制关闭。云端穿透仍消耗出口带宽。

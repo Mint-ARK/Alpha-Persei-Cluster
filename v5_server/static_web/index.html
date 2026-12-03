@@ -5,6 +5,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>Twilight Station · Web 控制台</title>
+    <script>
+      (function () {
+        try {
+          var q = new URLSearchParams(window.location.search).get('theme');
+          var h = window.location.hash.indexOf('theme=dark') !== -1 ? 'dark' : '';
+          var saved = window.localStorage.getItem('gm_theme_mode');
+          var mode = (q === 'light' || q === 'dark' || q === 'system')
+            ? q
+            : (h || (saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system'));
+          var isDark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.dataset.theme = isDark ? 'dark' : 'light';
+          var rawSkin = window.localStorage.getItem('gm_skin_config');
+          if (rawSkin) {
+            var sk = JSON.parse(rawSkin);
+            if (sk && typeof sk === 'object') {
+              if (typeof sk.presetId === 'string') root.dataset.skin = sk.presetId;
+              if (typeof sk.borderStyle === 'string') root.dataset.skinBorder = sk.borderStyle;
+              var op = Number(sk.surfaceOpacity);
+              if (!isNaN(op)) {
+                root.dataset.skinGlass = op < 100 ? 'true' : 'false';
+                root.style.setProperty('--skin-surface-alpha', op + '%');
+                root.style.setProperty('--skin-surface-sec-alpha', Math.max(40, op - 14) + '%');
+              }
+              if (typeof sk.cardBlurPx === 'number') root.style.setProperty('--skin-card-blur', sk.cardBlurPx + 'px');
+              if (typeof sk.radiusPx === 'number') root.style.setProperty('--radius', sk.radiusPx + 'px');
+              if (typeof sk.accentHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(sk.accentHex)) {
+                root.style.setProperty('--accent', sk.accentHex);
+              }
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
     <script type="module" crossorigin src="./app.js"></script>
     <link rel="stylesheet" crossorigin href="./app.css">
   </head>

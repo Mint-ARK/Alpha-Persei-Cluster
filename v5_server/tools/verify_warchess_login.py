@@ -54,14 +54,22 @@ class WarChessLoginTests(MemoryTests):
 
     def test_static_duplicates_are_replaced_with_account_native_groups(self):
         self.call(49002,dict(chapter_id=4040101),49003)
-        packets,_=self.flood();self.assertIsNone(self.flood_error);self.assertEqual([p[0] for p in packets if p[0]!=73001],[49001,49023,10201])
-        group=next(g for g in packets[0][1]['chess_map_list'] if g['activity_id']==0);self.assertEqual(group['chapter'],4040101)
-        self.assertEqual(len(packets[1][1]['chess_open_info_list']),40)
+        packets, _ = self.flood()
+        self.assertIsNone(self.flood_error)
+        self.assertEqual([p[0] for p in packets if p[0] != 73001], [49023, 49001, 10201])
+        values = {cmd: data for cmd, data, _ in packets}
+        group = next(g for g in values[49001]['chess_map_list'] if g['activity_id'] == 0)
+        self.assertEqual(group['chapter'], 4040101)
+        self.assertEqual(len(values[49023]['chess_open_info_list']), 40)
 
     def test_fresh_missing_frames_are_supplied_without_creating_run(self):
-        before=self.db.query('SELECT * FROM ops_common');packets,_=self.flood(captured=False,fresh=True)
-        self.assertIsNone(self.flood_error);self.assertEqual([p[0] for p in packets if p[0]!=73001],[49001,49023,10201]);self.assertEqual(self.db.query('SELECT * FROM ops_common'),before)
-        self.assertTrue(all(g['chapter']==0 for g in packets[0][1]['chess_map_list']))
+        before = self.db.query('SELECT * FROM ops_common')
+        packets, _ = self.flood(captured=False, fresh=True)
+        self.assertIsNone(self.flood_error)
+        self.assertEqual([p[0] for p in packets if p[0] != 73001], [49023, 49001, 10201])
+        self.assertEqual(self.db.query('SELECT * FROM ops_common'), before)
+        maps = next(data['chess_map_list'] for cmd, data, _ in packets if cmd == 49001)
+        self.assertTrue(all(g['chapter'] == 0 for g in maps))
 
     def test_dynamic_failure_never_replays_captured_blob(self):
         for cmd in (49001,49023):

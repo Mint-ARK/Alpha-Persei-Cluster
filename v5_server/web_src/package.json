@@ -2,11 +2,12 @@
   "name": "v5-control-panel-ui",
   "private": true,
   "version": "1.0.0",
-  "description": "V5 控制面板前端视觉稿 (HeroUI v3 + React 19 + Tailwind v4) — 纯前端，无数据库接入",
+  "description": "V5 浏览器和 Windows 桌面共用控制面板",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/inline.mjs",
+    "build:desktop": "vite build --mode desktop",
     "shot": "node scripts/shot.mjs",
     "preview": "vite preview",
     "check": "tsc --noEmit"

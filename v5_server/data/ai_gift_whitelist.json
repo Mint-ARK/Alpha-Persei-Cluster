@@ -27,16 +27,19 @@
     },
     "20001": {
       "name": "冷却剂·小号",
+      "aliases": ["小号体力药", "体力药小号"],
       "category": "material",
       "max_per_mail": 5
     },
     "20002": {
       "name": "冷却剂·中号",
+      "aliases": ["中号体力药", "体力药中号"],
       "category": "material",
       "max_per_mail": 5
     },
     "20003": {
       "name": "冷却剂·大号",
+      "aliases": ["大号体力药", "体力药大号"],
       "category": "material",
       "max_per_mail": 3
     },

@@ -33,10 +33,11 @@ def pool():
     return random.choices(sorted(ENTRUSTS),k=SET['activity_hero_challenge_task_choose_num'][0])
 
 
-def read(db,uid):
+def read(db,uid,*,now_ts=None):
     require(db.get('users',uid) is not None,'账号不存在')
     rows=db.query('SELECT value_json FROM ops_common WHERE uid=? AND kind=? AND item_id=?',(uid,KIND,str(ACTIVITY)))
-    now=int(time.time());day=get_daily_5am_ts(now)
+    now=int(time.time()) if now_ts is None else now_ts
+    day=get_daily_5am_ts(now)
     state=json.loads(rows[0]['value_json']) if rows else dict(version=1,day=day,schedules=[],pool=None,refresh=0,claimed=False,entrusts=[],earned=0)
     require(isinstance(state,dict) and state.get('version')==1 and uint(state.get('day')),'日程存档损坏')
     if 'entrust_completed' not in state:
@@ -130,9 +131,12 @@ def promote(state,now):
         first.update(index=position,start_time=max(start,first['accepted_at']))
 
 
-def snapshot(db,uid):
+def snapshot(db,uid,*,state=None,now_ts=None):
     # Initialization is persisted so refreshing the UI cannot reroll the pool.
-    state=read(db,uid);ensure_pool(state);promote(state,int(time.time()));save(db,uid,state)
+    now=int(time.time()) if now_ts is None else now_ts
+    if state is None:
+        state=read(db,uid,now_ts=now)
+    ensure_pool(state);promote(state,now);save(db,uid,state)
     stories=db.query("SELECT stage_id FROM sp_hero_challenge_stage WHERE uid=? AND activity_id=? AND stage_kind='unlock'",(uid,ACTIVITY))
     from sphero_battle_service import read as battle_state,train_payload
     return dict(activity_id=ACTIVITY,begin_entrust_list=wire_entrusts(state),entrust_id_list=state['pool'],entrust_refresh_times=state['refresh'],
@@ -140,7 +144,10 @@ def snapshot(db,uid):
         train_list=train_payload(db,uid),challenge_times=battle_state(db,uid)['rewarded'])
 
 
-def schedule_payload(db,uid):return dict(activity_id=ACTIVITY,schedule_list=read(db,uid)['schedules'])
+def schedule_payload(db,uid,*,state=None):
+    if state is None:
+        state=read(db,uid)
+    return dict(activity_id=ACTIVITY,schedule_list=state['schedules'])
 
 
 def frame(ctx,sc,data):

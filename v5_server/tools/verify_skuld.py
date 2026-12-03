@@ -246,7 +246,7 @@ class SkuldTests(MemoryTests):
         import new_player_service
         class Policy:
             def __init__(self,*a):pass
-            def allows(self,cmd):return cmd==24051
+            def allows(self,cmd):return cmd in (24051,10201)
             def report(self,log):pass
             def allows_empty_default(self,*a):return True
         raw=[];calls=[]
@@ -258,6 +258,10 @@ class SkuldTests(MemoryTests):
         capture=codec.encode('sc_24051',dict(activity_id=sk.ACTIVITY,client_opt=[10],mission_list=[dict(id=2006,times=1)]))
         self.db.execute('INSERT INTO login_push(seq,cmd,header,payload,dynamic) VALUES(1,24051,?,?,0)',
                         (generator.build_frame(24051,capture)[:11],capture))
+        from schema_default import build
+        completion=build('sc_10201')
+        self.db.execute('INSERT INTO login_push(seq,cmd,header,payload,dynamic) VALUES(2,10201,?,?,0)',
+                        (generator.build_frame(10201,completion)[:11],completion))
         stubs={
             'new_player_login_policy':SimpleNamespace(LoginPolicy=Policy),
             'birthday_service':SimpleNamespace(ensure_official_mail=lambda *a:False),

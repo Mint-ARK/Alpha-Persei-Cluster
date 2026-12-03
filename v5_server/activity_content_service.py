@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 
 PATH = Path(__file__).with_name('data') / 'activity_content_cfg.json'
+CAPTURED_ACTIVITY_TASK_TYPES = frozenset({1004, 3001, 3002})
+CAPTURED_TASK_ACTIVITY_KEY = 'save.capture_task_activities'
 
 
 @lru_cache(maxsize=1)
@@ -54,13 +56,14 @@ def sync_catalogs(db, version=None):
         db.set_system_config('save.activity_content_catalog', stamp)
 
 
-def complete_activity_tree(activities, version=None):
+def complete_activity_tree(activities, version=None, *, excluded_ids=()):
     """Fill open parents' children and reopen their captured task/shop directories."""
     data = catalog(version)
     cfg = data['activities']
     content_nodes = {int(k) for k, a in cfg.items() if int(a['activity_template']) == 4}
     content_nodes.update(int(s['activity_id']) for s in data['shops'].values())
-    result = {int(a['activity_id']): deepcopy(a) for a in activities}
+    result = {int(a['activity_id']): deepcopy(a) for a in activities
+              if int(a['activity_id']) not in excluded_ids}
     pending = [aid for aid, a in result.items() if int(a['state']) == 1]
     visited = set()
     while pending:
@@ -71,8 +74,8 @@ def complete_activity_tree(activities, version=None):
         parent = result[aid]
         native = cfg.get(str(aid), {})
         children = parent.get('sub_activity_id_list') or native.get('sub_activity_list') or []
-        parent['sub_activity_id_list'] = list(children)
-        for child in children:
+        parent['sub_activity_id_list'] = [child for child in children if int(child) not in excluded_ids]
+        for child in parent['sub_activity_id_list']:
             child = int(child)
             if child not in result:
                 row = cfg.get(str(child))
@@ -85,6 +88,11 @@ def complete_activity_tree(activities, version=None):
                 result[child].update(state=1, start_time=parent['start_time'], stop_time=parent['stop_time'])
             if int(result[child]['state']) == 1:
                 pending.append(child)
+    for aid in result.keys() - visited:
+        row = result[aid]
+        if excluded_ids and row.get('sub_activity_id_list'):
+            row['sub_activity_id_list'] = [child for child in row['sub_activity_id_list']
+                                           if int(child) not in excluded_ids]
     return list(result.values())
 
 
@@ -115,6 +123,32 @@ def ensure_tasks(db, uid, activities, version=None, now=None):
         VALUES(?,?,?,?,?,0,0,0)''', rows)
     reconcile_story_tasks(db, uid, version)
     return len(rows)
+
+
+def activity_is_open(activity, timestamp):
+    if not activity or activity.get('state') != 1:
+        return False
+    start, stop = activity.get('start_time', 0), activity.get('stop_time', 0)
+    return 0 <= start <= timestamp and (stop == 0 or timestamp < stop)
+
+
+def closed_captured_task_ids(db, uid, rows, now, version=None):
+    """Keep rewards tied to their local activity window after an import."""
+    candidates = [row for row in rows if row.get('task_type') in CAPTURED_ACTIVITY_TASK_TYPES]
+    if not candidates:
+        return set()
+    scope = db.get_system_config(CAPTURED_TASK_ACTIVITY_KEY)
+    if not scope:
+        return set()
+    scoped_activities = set(json.loads(scope))
+    candidates = [row for row in candidates if row.get('activity_id') in scoped_activities]
+    if not candidates:
+        return set()
+    from generator import get_activity_list
+    opened = {row['activity_id'] for row in get_activity_list(db, uid, version, now_ts=now)
+              if row['activity_id'] in scoped_activities and activity_is_open(row, now)}
+    return {row['task_id'] for row in candidates if row['activity_id'] not in opened
+            or 0 < (row.get('expired_ts') or 0) <= now}
 
 
 def reconcile_story_tasks(db, uid, version=None):

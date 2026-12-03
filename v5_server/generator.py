@@ -18,6 +18,7 @@ import time
 from account_db import get_db, DEFAULT_DB  # noqa: E402
 from codec import encode, decode  # noqa: E402
 from enchant_slots_util import normalize_enchant_slots
+import login_frame_settings
 
 LEGACY_UID = 2174928301
 DEFAULT_UID = LEGACY_UID  # Cold startup binds this to a single-account save owner.
@@ -221,7 +222,11 @@ def gen_sc_49003(uid, chapter_id, db=None):
     })
 
 
-def gen_28001(pkt, db, uid):
+def gen_28001(pkt, db, uid, *, now_ts=None, res_version=None):
+    from regression_service import ensure_task_state, project_task_frames
+
+    now_ts = int(time.time() if now_ts is None else now_ts)
+    ensure_task_state(db, uid, now_ts, res_version=res_version)
     """生成全量任务列表 sc_28001 (登录洪流第 68 帧)"""
     import new_player_service as _fresh
     if _fresh.enabled(db,uid):
@@ -300,6 +305,7 @@ def gen_28001(pkt, db, uid):
     tasks = visible_ash_tasks(db, uid, visible_hodur_tasks(db, uid, visible_vehicle_tasks(db, uid, visible_tasks(db, uid, tasks))))
     tasks = visible_osiris_tasks(db,uid,visible_pub_tasks(db,uid,tasks))
     tasks = visible_plot_tasks(db, uid, visible_skuld_tasks(db,uid,tasks), plot_phase)
+    tasks = _fresh.visible_captured_newbie_tasks(db, tasks)
     assignment_list = []
     for t in tasks:
         is_claimed = bool(t.get("claimed_ts"))
@@ -311,7 +317,7 @@ def gen_28001(pkt, db, uid):
         })
 
     return encode("sc_28001", {
-        "assignment_list": assignment_list,
+        "assignment_list": project_task_frames(db, uid, now_ts, assignment_list, _assignment_phases()),
         "send_type": 0,
         "newbie_phase": plot_phase,
         "assignment_phase": _rogue_assignment_phase(tasks)
@@ -527,6 +533,26 @@ def gen_11015(activity_id, uid=None, db=None):
     last = rows[0]["last_sign_ts"] if rows else 0
     return encode("sc_11015", {"activity_id": int(activity_id), "sign_count": cnt,
                                "last_sign_time": last})
+
+
+def seven_day_sign_end_ts(db, uid, activity_id, res_version=None):
+    """Return the next 05:00 cutoff for a completed seven-day sign activity."""
+    if not uid:
+        return None
+    rows = db.query("SELECT sign_count, last_sign_ts FROM sign WHERE uid=? AND activity_id=?",
+                    (uid, activity_id))
+    if not rows:
+        return None
+    count = int(rows[0].get("sign_count") or 0)
+    if (count <= 0 or seven_day_reward(activity_id, count + 1, res_version=res_version) is not None
+            or seven_day_reward(activity_id, 1, res_version=res_version) is None):
+        return None
+
+    last = int(rows[0].get("last_sign_ts") or 0)
+    if last <= 0:
+        return 0  # A completed legacy row without a timestamp has no day left to display.
+    from lazy_timer import get_daily_5am_ts
+    return get_daily_5am_ts(last) + 86400
 
 
 def get_game_time(ts=None):
@@ -816,12 +842,12 @@ def get_activity_list(db, uid, res_version=None, *, now_ts=None):
                 "sub_activity_id_list": []
             })
 
-    from skin_draw_service import merge_activities
+    from skin_draw_service import UNAVAILABLE_ACTIVITY_IDS, merge_activities
     act_list = merge_activities(act_list, cur_ver)
     from activity_content_service import complete_activity_tree
     from quanzhou_collection import activity_policy as quanzhou_activity_policy
     act_list = quanzhou_activity_policy(act_list, cur_ver)
-    act_list = complete_activity_tree(act_list, cur_ver)
+    act_list = complete_activity_tree(act_list, cur_ver, excluded_ids=UNAVAILABLE_ACTIVITY_IDS)
     from kadas_race_service import activity_policy as kadas_activity_policy
     act_list = kadas_activity_policy(act_list)
     from vehicle_ball_service import activity_policy as vehicle_activity_policy
@@ -837,21 +863,70 @@ def get_activity_list(db, uid, res_version=None, *, now_ts=None):
     from skuld_service import activity_policy as skuld_activity_policy
     act_list = skuld_activity_policy(act_list)
     from weekly_challenge_service import get_polyhedron_activity
-    poly_activity = get_polyhedron_activity(cur_ver)
+    poly_activity = get_polyhedron_activity(cur_ver, now_ts=now_ts)
     act_list = [a for a in act_list if a['activity_id'] != poly_activity['activity_id']]
     act_list.append(poly_activity)
     from core_special_challenge import overlay_activities
-    return overlay_activities(act_list, cur_ver, now_ts)
+    act_list = overlay_activities(act_list, cur_ver, now_ts)
+    sign_id = int(version_cfg["sign_activity_id"])
+    sign_end = seven_day_sign_end_ts(db, uid, sign_id, cur_ver)
+    if sign_end is not None:
+        if sign_end <= (time.time() if now_ts is None else now_ts):
+            return [activity for activity in act_list if activity["activity_id"] != sign_id]
+        for activity in act_list:
+            if activity["activity_id"] == sign_id:
+                # The client treats stop_time as inclusive.
+                activity["stop_time"] = sign_end - 1
+                break
+    return act_list
+
+
+def login_completion_payload(now_ts=None):
+    now = int(time.time() if now_ts is None else now_ts)
+    lt = time.localtime(now)
+    monday = now - (lt.tm_wday * 86400 + lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec)
+    return encode("sc_10201", {"timestamp": now, "monday_0oclock_timestamp": monday,
+                               "verify_timestamp": 316800})
 
 
 def gen_payload(cmd, uid=None, db=None, **kw):
     """仅编码 payload（不带帧头）——供 10200 进服响应段帧替换用。
     返回 bytes 或 None。支持：17009 材料 / 15009 货币 / 23009 玩家 / 14009 英雄 / 16015 动态卡池。"""
+    if cmd == 14201:
+        return encode("sc_14201", {"player_info_list": [
+            {"id": 1001, "using_skin": 0, "unlocked_skin": [{"skin_id": 100102, "time": 0}]}
+        ]})
     uid = DEFAULT_UID if uid is None else uid
     db = db or get_db()
     import new_player_service as _fresh
     if _fresh.enabled(db,uid) and cmd in _fresh.OVERRIDE_COMMANDS:
-        return encode('sc_'+str(cmd),_fresh.payload(db,uid,cmd,res_version=kw.get('res_version')))
+        if cmd == 28001:
+            from regression_service import ensure_task_state, project_task_frames
+            now_ts = kw.get('now_ts')
+            now_ts = int(time.time() if now_ts is None else now_ts)
+            ensure_task_state(db, uid, now_ts, res_version=kw.get('res_version'))
+        data = _fresh.payload(db,uid,cmd,res_version=kw.get('res_version'))
+        if cmd == 28001:
+            data['assignment_list'] = project_task_frames(
+                db, uid, now_ts, data['assignment_list'], _assignment_phases(),
+            )
+        return encode('sc_'+str(cmd),data)
+    if cmd == 12009:
+        return encode("sc_12009", _fresh.payload(db, uid, cmd))
+    if cmd == 12111:
+        return encode("sc_12111", _fresh.guide_payload(db, uid, weak=True))
+    if cmd == 48001:
+        from matrix_login import system_snapshot
+        return encode("sc_48001", system_snapshot(db, uid, now_ts=kw.get("now_ts")))
+    if cmd == 48003:
+        from matrix_login import user_snapshot
+        return encode("sc_48003", user_snapshot(db, uid))
+    if cmd == 55001:
+        from abyss_login import snapshot
+        return encode("sc_55001", snapshot(db, uid))
+    if cmd == 11035:
+        from activity_login_metadata import hero_trial_progress
+        return encode("sc_11035", hero_trial_progress(db, uid))
     if cmd == 24029:
         from chapter19_service import service
         return encode('sc_24029', service.payload(db, uid))
@@ -874,14 +949,15 @@ def gen_payload(cmd, uid=None, db=None, **kw):
         from oath_service import OathService
         return OathService.get_instance().build_14503_payload(db, uid)
     if cmd == 28001:
-        return gen_28001(None, db, uid)
+        return gen_28001(None, db, uid, now_ts=kw.get("now_ts"), res_version=kw.get("res_version"))
     if cmd == 28019:
         return gen_28019(None, db, uid)
-    if cmd in (79601,28801,28837,86035):
+    if cmd in (79601,28801,28837,86035,86037):
         from quanzhou_service import position_payload
         from quanzhou_quest import quest_payload,function_payload
-        from quanzhou_collection import sea_payload
-        builder={79601:position_payload,28801:quest_payload,28837:function_payload,86035:sea_payload}[cmd]
+        from quanzhou_collection import booklet_payload,sea_payload
+        builder={79601:position_payload,28801:quest_payload,28837:function_payload,
+                 86035:sea_payload,86037:booklet_payload}[cmd]
         return encode('sc_'+str(cmd),builder(db,uid))
     if cmd == 89401:
         from minigame_service import MiniGameService
@@ -901,18 +977,23 @@ def gen_payload(cmd, uid=None, db=None, **kw):
     if cmd == 60107:
         from minigame_service import MiniGameService
         return MiniGameService.get_instance(db=db).build_60107_payload(db, uid)
+    if cmd == 85101:
+        from minigame_point_service import event_claim_payload
+        return encode('sc_85101', event_claim_payload(db, uid,
+                      allow_recorded_fallback=kw.get('allow_recorded_fallback', True)))
     if cmd == 68171:
         from minigame_service import MiniGameService
         return MiniGameService.get_instance(db=db).build_68171_payload(db, uid)
     if cmd == 85035:
         from summer_board_service import system_payload
-        return encode('sc_85035',system_payload(db,uid))
+        return encode('sc_85035',system_payload(db,uid,state=kw.get("summer_board_state")))
     if cmd == 51001:
         from summer_board_progress import history
         from sphero_schedule_service import history_entries
         from sphero_battle_service import history_entries as battle_history
         from sphero_leisure_service import history_entries as leisure_history
-        data=history(db,uid)
+        data=history(db,uid,state=kw.get("summer_board_state"),
+                     allow_recorded_fallback=kw.get("allow_recorded_fallback", True))
         entries={r['id']:r for r in data['data_list']}
         entries.update({r['id']:r for r in history_entries(db,uid)})
         entries.update({r['id']:r for r in battle_history(db,uid)})
@@ -921,7 +1002,11 @@ def gen_payload(cmd, uid=None, db=None, **kw):
 
     if cmd == 24043:
         from skuld_service import archive_payload
-        return encode('sc_24043',archive_payload(db,uid))
+        return encode("sc_24043", archive_payload(db, uid, state=kw.get("archive_state")))
+    if cmd == 24045:
+        from skuld_service import archive_login_state
+        _, unread = archive_login_state(db, uid)
+        return encode("sc_24045", {"plot_list": sorted(unread)})
 
     if cmd == 24051:
         from minigame_service import MiniGameService
@@ -1151,7 +1236,8 @@ def gen_payload(cmd, uid=None, db=None, **kw):
         # 杜绝旧素材时间戳（1786411503≈8/10）覆盖客户端 TimeMgr，导致客户端误判为 8/10 产生重复弹窗
         import time as _t
         import datetime as _dt
-        now_ts = int(_t.time())
+        now_ts = kw.get("now_ts")
+        now_ts = int(_t.time() if now_ts is None else now_ts)
         now = _dt.datetime.fromtimestamp(now_ts)
 
         # 每日 5 点刷新
@@ -1180,13 +1266,7 @@ def gen_payload(cmd, uid=None, db=None, **kw):
     if cmd == 10201:
         # 进服时间同步（登录推）：真实 timestamp——2026-08-17 修复：素材旧时间戳
         # （1786411503≈8/10）导致客户端 GetDeltaToday 用旧日期判断签到（认为未签）
-        import time as _t
-        now = int(_t.time())
-        lt = _t.localtime(now)
-        # 本周一 0 点（周一凌晨）
-        monday = now - ((lt.tm_wday) * 86400 + lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec)
-        return encode("sc_10201", {"timestamp": now, "monday_0oclock_timestamp": monday,
-                                   "verify_timestamp": 316800})
+        return login_completion_payload(kw.get("now_ts"))
     if cmd == 10043:
         # 登录验证响应（洪流版，seq=2）：素材同构 + timestamp 真实化——
         # 2026-08-17 修复：洪流里的素材 10043 旧时间戳（8/10）会覆盖 10042 响应的新时间戳，
@@ -1211,9 +1291,10 @@ def gen_payload(cmd, uid=None, db=None, **kw):
         desserts = [{"type": t, "is_got": (t in got_types)} for t in (11, 18)]
         return encode("sc_12045", {"daily_fatigue_dessert_list": desserts})
     if cmd == 88305:
-        from rogueteam_service import RogueTeamService
-        svc = RogueTeamService.get(db=db)
-        out = svc.get_outside_data(uid)
+        out = kw.get("rogue_outside_data")
+        if out is None:
+            from rogueteam_service import RogueTeamService
+            out = RogueTeamService.get(db=db).get_outside_data(uid)
         return encode("sc_88305", {
             "template_id": out["template_id"],
             "difficult": out["difficult"],
@@ -1226,18 +1307,16 @@ def gen_payload(cmd, uid=None, db=None, **kw):
             "last_id": out["last_id"]
         })
     if cmd == 88309:
+        out = kw.get("rogue_outside_data")
+        if out is not None:
+            return encode("sc_88309", {key: out[key] for key in ("template_id", "point", "reward_list")})
         from rogueteam_service import RogueTeamService
-        svc = RogueTeamService.get(db=db)
-        out = svc.get_outside_data(uid)
-        return encode("sc_88309", {
-            "template_id": out["template_id"],
-            "point": out["point"],
-            "reward_list": out["reward_list"]
-        })
+        return encode("sc_88309", RogueTeamService.get(db=db).get_point_reward_data(uid))
     if cmd == 88315:
-        from rogueteam_service import RogueTeamService
-        svc = RogueTeamService.get(db=db)
-        out = svc.get_outside_data(uid)
+        out = kw.get("rogue_outside_data")
+        if out is None:
+            from rogueteam_service import RogueTeamService
+            out = RogueTeamService.get(db=db).get_outside_data(uid)
         return encode("sc_88315", {
             "activity_id": out["activity_id"],
             "next_timestamps": out["next_timestamps"],
@@ -1282,9 +1361,15 @@ def gen_payload(cmd, uid=None, db=None, **kw):
             'is_expire_tip': int(row.get('is_expire_tip') or 0), 'template_id': int(row.get('template_id') or 2)})
     if cmd == 59011:
         # 新手活动数据（ActivityNoobData 初始化）
-        import json as _j
         import recharge_service as _rcs
+        from new_player_service import CAPTURED_NEWBIE_CLOSED_TIME, CAPTURED_NEWBIE_REWARDS_KEY, config
         row = db.query("SELECT * FROM newbie_activity WHERE uid=?", (uid,))
+        capture_import = db.get_system_config('save.profile') == 'capture_import_v1'
+        if capture_import and (not row or not db.get_system_config(CAPTURED_NEWBIE_REWARDS_KEY)):
+            recharge_part = _rcs.RechargeService.project_59009_payload(row[0] if row else {})
+            return encode("sc_59011", {"completed_time": CAPTURED_NEWBIE_CLOSED_TIME,
+                                      "version_id": config()['noob_version'],
+                                      "newbie_recharge_reward": recharge_part["newbie_recharge_reward"]})
         if not row:
             return None
         r = row[0]
@@ -1305,33 +1390,15 @@ def gen_payload(cmd, uid=None, db=None, **kw):
             },
             "newbie_recharge_reward": recharge_part,
             "trigger_time": int(r.get("trigger_time") or 0),
-            "max_phase": int(r.get("max_phase") or 7),
+            "max_phase": int(r.get("max_phase") or (0 if capture_import else 7)),
             "got_pt_id_list": pt_list,
             "version_id": int(r.get("version_id") or 3)
         })
-    if cmd == 62011:
-        # 回归活动数据（RegressionDataNew 初始化）
-        import time as _t, json as _j
-        now_ts = int(_t.time())
-        row = db.query("SELECT * FROM regression WHERE uid=?", (uid,))
-        r = row[0] if row else {}
-        end_ts = int(r.get("end_ts") or (now_ts + 14 * 86400))
-        try:
-            rec_signs = _j.loads(r.get("received_sign_list") or "[]")
-        except Exception:
-            rec_signs = []
-        return encode("sc_62011", {
-            "end_timestamps": end_ts,
-            "return_vs_id": int(r.get("return_vs_id") or 110),
-            "return_level": 1,
-            "mul_times": 1,
-            "receive_sign_index": int(r.get("receive_sign_index") or 7),
-            "received_sign_list": [int(x) for x in rec_signs],
-            "left_day": max(0, int((end_ts - now_ts) / 86400)),
-            "find_time": int(r.get("find_time") or 0),
-            "open_draw_sign": True,
-            "pic_sign": False
-        })
+    if cmd in (62019, 62011, 62015):
+        from regression_service import snapshots
+        now_ts = kw.get("now_ts")
+        data = snapshots(db, uid, int(time.time() if now_ts is None else now_ts)).get(cmd)
+        return encode(f"sc_{cmd}", data) if data is not None else None
     if cmd == 34031:
         # [Fix by Gemini 3.7-flash] 战令/通行证数据库驱动 → sc_34031 (自适应版本赛季)
         import json as _jm
@@ -1387,7 +1454,9 @@ def gen_payload(cmd, uid=None, db=None, **kw):
         if db is not None and uid:
             try:
                 import fatigue_service as _fs
-                _, last_recover_ts = _fs.settle_fatigue(db, uid)
+                now_ts = kw.get("now_ts")
+                _, last_recover_ts = (_fs.settle_fatigue(db, uid) if now_ts is None
+                                      else _fs.settle_fatigue(db, uid, now_ts=now_ts))
             except Exception:
                 pass
         last_recover_ts = 0 if last_recover_ts is None else int(last_recover_ts)
@@ -1407,6 +1476,9 @@ def gen_payload(cmd, uid=None, db=None, **kw):
                 pass
         last_recover_ts = 0 if last_recover_ts is None else int(last_recover_ts)
         return encode("sc_17025", {"last_fatigue_recover_time": last_recover_ts})
+    if cmd == 23015:
+        user = db.get("users", uid)
+        return encode("sc_23015", {"ip_location": user.get("ip_location") or ""}) if user else None
     if cmd == 23009:
         u = db.get("users", uid)
         if not u:
@@ -1441,24 +1513,8 @@ def gen_payload(cmd, uid=None, db=None, **kw):
             return encode('sc_68185', pool_snapshot(db, uid, pools[pool_id], initialize=True))
     if cmd == 12039:
         # 聊天表情与自定义表情列表动态驱动（chat_sticker + material 表）
-        base_stickers = [343, 240, 346, 227, 349, 352, 339, 207, 342, 239, 345, 242, 226, 348, 351, 338, 206, 341, 344, 241, 225, 347, 228, 350, 353, 321, 205, 340]
-        unlocked = list(base_stickers)
-        rows = db.query("SELECT emoji_id FROM chat_sticker WHERE uid=?", (uid,))
-        for r in (rows or []):
-            eid = int(r["emoji_id"])
-            if eid < 90000 and eid not in unlocked:
-                unlocked.append(eid)
-        try:
-            import inventory_service as _inv_svc
-            stk_map = _inv_svc.get_sticker_item_map()
-        except Exception:
-            stk_map = {}
-        mats = db.query("SELECT id FROM material WHERE uid=? AND id>=90000 AND id<92000 AND num>0", (uid,))
-        for r in (mats or []):
-            mid = int(r["id"])
-            real_eid = stk_map.get(mid, mid)
-            if real_eid < 90000 and real_eid not in unlocked:
-                unlocked.append(real_eid)
+        from ai_chat_stickers import unlocked_sticker_ids
+        unlocked = unlocked_sticker_ids(db, uid)
         return encode("sc_12039", {
             "emoticon_id_list": unlocked[:20],
             "unlocked_emoji_list": unlocked
@@ -1500,23 +1556,12 @@ def gen_payload(cmd, uid=None, db=None, **kw):
         except Exception:
             pass
         return encode("sc_13057", {"type_list": enabled})
-    if cmd == 12097:
-        # 培养攻略 / 刻印推荐全量参考配置（新档与旧档均需完整下发 sc_12097）
-        import json as _j97
-        try:
-            rows = db.query("SELECT payload_json FROM login_push WHERE cmd=12097 LIMIT 1")
-            if rows and rows[0].get("payload_json"):
-                return encode("sc_12097", _j97.loads(rows[0]["payload_json"]))
-        except Exception:
-            pass
-        _cg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "culture_gravure_12097.json")
-        if os.path.exists(_cg_path):
-            with open(_cg_path, "r", encoding="utf-8") as _f97:
-                return encode("sc_12097", _j97.load(_f97))
+    if cmd in login_frame_settings.FRAME_NAMES:
+        return login_frame_settings.build_payloads(db, (cmd,))[cmd]
     if cmd == 35011:
         # 介质攫取主进度与增益词缀（weekly_challenge_service 驱动 → sc_35011）
         import weekly_challenge_service as _wcs
-        sc_obj = _wcs.get_equip_seizure_data(uid, db)
+        sc_obj = _wcs.get_equip_seizure_data(uid, db, now_ts=kw.get("now_ts"))
         return encode("sc_35011", sc_obj)
     if cmd == 24017:
         # 章节星数阶段宝箱领取状态（chapter_star_reward 表驱动 → sc_24017 gain_list）
@@ -1586,6 +1631,9 @@ def gen_payload(cmd, uid=None, db=None, **kw):
         from chip_service import ChipService
         chip_dict = ChipService.get_instance(db).get_sc_50001_dict(uid)
         return encode("sc_50001", chip_dict)
+    if cmd == 42001:
+        from enchantment_challenge import snapshot
+        return encode("sc_42001", snapshot(db, uid, now_ts=kw.get("now_ts")))
     if cmd == 43001:
         # [Fix by Gemini 3.7-flash] 刻印副本状态库驱动（battle_equip 表 → sc_43001）
         # 包含：开放关卡组 stage_base_id=30001, 选中的 UP 套装 equip_suit_id, 刷新时间 next_refresh_time, 难1~5保底列表 insure_list
@@ -1599,10 +1647,11 @@ def gen_payload(cmd, uid=None, db=None, **kw):
                 d = int(r["stage_id"]) % 10
                 if 1 <= d <= 5:
                     insure_map[d] = max(insure_map[d], int(r.get("insure_times") or 0))
+        now_ts = kw.get("now_ts")
         return encode("sc_43001", {
             "stage_base_id": 30001,
             "equip_suit_id": suit_id if suit_id > 0 else 1,
-            "next_refresh_time": int(time.time()) + 86400,
+            "next_refresh_time": int(time.time() if now_ts is None else now_ts) + 86400,
             "insure_list": [{"difficulty": d, "insure_times": insure_map[d]} for d in range(1, 6)]
         })
     if cmd == 10600:
@@ -1613,7 +1662,8 @@ def gen_payload(cmd, uid=None, db=None, **kw):
     if cmd == 67001:
         # [AdminCatExplore] 管理员猫咪探索主数据动态下发（sc_67001）
         from admin_cat_explore_service import AdminCatExploreService
-        payload_dict = AdminCatExploreService.get_instance().generate_sc_67001_dict(db, uid)
+        payload_dict = AdminCatExploreService.get_instance().generate_sc_67001_dict(
+            db, uid, now_ts=kw.get("now_ts"))
         return encode("sc_67001", payload_dict)
     if cmd == 31001:
         # [Fix by Gemini 3.7-flash] 公会数据帧（公会系统关闭状态下下发空公会数据）
@@ -1846,6 +1896,18 @@ def gen_payload(cmd, uid=None, db=None, **kw):
         # [2026-09-06 模块迁移] 后宅英雄疲劳度推送 → 委托 backhome_service
         from backhome_service import BackHomeService
         return BackHomeService.get_instance().get_fatigue_push_payload(uid, db)
+    if cmd == 58063:
+        from backhome_service import BackHomeService
+        return BackHomeService.get_instance().get_dorm_information_payload(uid, db)
+
+    if cmd == 58173:
+        from backhome_service import BackHomeService
+        return BackHomeService.get_instance().get_idol_pvp_stage_payload(uid, db)
+
+    if cmd == 58203:
+        from backhome_service import BackHomeService
+        return BackHomeService.get_instance().get_dance_collection_payload(uid, db)
+
     if cmd == 58169:
         # 游园街练舞房总览数据驱动 → 委托 backhome_service
         from backhome_service import BackHomeService
@@ -1901,7 +1963,17 @@ def gen_payload(cmd, uid=None, db=None, **kw):
         # [2026-09-06 外围模块迁移] 玩家个性化装扮与场景数据驱动 → 委托 peripheral_service
         # （blob + user_scene 注入 + DB 个性化真值：sign/poster_girl/icon/icon_frame/chat_bubble）
         from peripheral_service import PeripheralService
-        return PeripheralService.get_instance(db=db).get_profile_card_payload(uid, db)
+        return PeripheralService.get_instance(db=db).get_profile_card_payload(
+            uid, db, allow_recorded_fallback=kw.get("allow_recorded_fallback", True))
+    if cmd == 40023:
+        from peripheral_service import PeripheralService
+        return encode("sc_40023", {"state": PeripheralService(db).get_game_reservation(uid)})
+    if cmd in (21001, 32011):
+        from peripheral_service import PeripheralService
+        service = PeripheralService(db)
+        if cmd == 21001:
+            return encode("sc_21001", {"setting": service.get_reminder_settings(uid)})
+        return encode("sc_32011", {"sub_poster_background_list": service.get_special_scene_views(uid)})
     if cmd == 91001:
         # [Fix by Gemini 3.7-flash] MomoTalk 简讯与对话进度/红点全量数据驱动 → sc_91001
         import json
@@ -2060,7 +2132,7 @@ def gen_payload(cmd, uid=None, db=None, **kw):
             p = _wcs.get_polyhedron_data(uid, db, res_version=kw.get("res_version"))
             return encode("sc_18001", p)
         if cmd == 75009:
-            p = _wcs.get_core_verification_data(uid, db)
+            p = _wcs.get_core_verification_data(uid, db, now_ts=kw.get("now_ts"))
             return encode("sc_75009", p)
         if cmd == 75017:
             import res_version_manager

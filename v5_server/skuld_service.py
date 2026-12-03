@@ -85,12 +85,19 @@ def archive_ids(db,uid):
     return [int(i) for i,v in CFG['archives'].items() if all(n in passed for n in v['nodes'])]
 
 
-def archive_payload(db,uid):
+def archive_login_state(db, uid):
     # Preserve the account's other chapter archives. Skuld entries are derived
     # from native condition329101 rather than inherited capture flags.
-    ids={r['archive_id'] for r in db.query('SELECT archive_id FROM stage_archive_collect WHERE uid=?',(uid,))
-         if str(r['archive_id']) not in CFG['archives']}
-    return dict(plot_list=sorted(ids|set(archive_ids(db,uid))))
+    saved = db.query("SELECT archive_id,view_flag FROM stage_archive_collect WHERE uid=?", (uid,))
+    unlocked = {row["archive_id"] for row in saved if str(row["archive_id"]) not in CFG["archives"]}
+    unlocked.update(archive_ids(db, uid))
+    unread = {row["archive_id"] for row in saved if row["view_flag"] == 0} & unlocked
+    return unlocked, unread
+
+
+def archive_payload(db, uid, *, state=None):
+    unlocked, _ = state if state is not None else archive_login_state(db, uid)
+    return {"plot_list": sorted(unlocked)}
 
 
 def battle_entry(db,uid,dest,activity,*,story=False):
@@ -211,3 +218,26 @@ class SkuldOperation(Operation):
 class SkuldSendMarkOp(SkuldOperation):cmd,sc=24052,24053
 @operation
 class SkuldPuzzleCompleteOp(SkuldOperation):cmd,sc=24054,24055
+
+
+@operation
+class SetStageArchiveReadOp(Operation):
+    cmd, sc = 24040, 24041
+    prepare_response_in_transaction = True
+
+    def apply(self, data, ctx):
+        archive_id = data.get("archive_id")
+        unlocked, _ = archive_login_state(ctx.db, self.uid)
+        require(type(archive_id) is int and archive_id in unlocked, "档案未解锁")
+        name = CFG["archives"].get(str(archive_id), {}).get("name", "")
+        ctx.db.execute(
+            "INSERT INTO stage_archive_collect(uid,archive_id,name,view_flag) VALUES(?,?,?,1) "
+            "ON CONFLICT(uid,archive_id) DO UPDATE SET view_flag=1",
+            (self.uid, archive_id, name))
+        return {"result": 0}
+
+    def respond(self, result, data, ctx):
+        from middleware import DownFrame
+        payload = ctx.codec_encode("sc_24041", result)
+        require(isinstance(payload, bytes) and bool(payload), "档案已读回执为空")
+        return [DownFrame(self.sc, payload)]

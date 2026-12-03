@@ -3,7 +3,7 @@
 
 客户端 ``chat/<uid>/friend/<char_id>.txt`` 是用户可见会话的首选事实源；
 SQLite 仅作为面板消息、缺口补全和离线兜底。该模块严格只读客户端目录，
-并且只接受 user/assistant 文本消息，任何 system/tool/internal 内容都不会进入历史。
+仅接受 user/assistant 文本与原生表情，过滤 system/tool/internal 内容。
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 import threading
 from typing import Iterable, Optional
+
+from ai_chat_stickers import sticker_catalog, sticker_content
 
 
 _ALLOWED_ROLES = {"user", "assistant"}
@@ -74,7 +76,7 @@ class AIHistoryManager:
             return []
 
     def read_client_history(self, uid: int, char_id: Optional[int] = None) -> dict:
-        """只读客户端 JSONL；异常行、撤回消息和非文本消息会被跳过。"""
+        """只读客户端 JSONL，过滤异常行、撤回消息和未知消息类型。"""
         uid_int = int(uid)
         requested_char = int(char_id) if char_id is not None else None
         messages = []
@@ -109,7 +111,8 @@ class AIHistoryManager:
                             continue
                         if _is_true(record.get("recall", False)):
                             continue
-                        if _safe_int(record.get("contentType"), 1) != 1:
+                        message_type = _safe_int(record.get("contentType"), 1)
+                        if message_type not in (1, 2):
                             continue
 
                         record_char = _safe_int(record.get("friendID"), file_char_id)
@@ -126,6 +129,13 @@ class AIHistoryManager:
 
                         content = record.get("content")
                         timestamp = _safe_int(record.get("timestamp"))
+                        sticker_fields = {}
+                        if message_type == 2:
+                            sticker_id = _safe_int(str(content))
+                            if sticker_id not in sticker_catalog():
+                                continue
+                            content = sticker_content(sticker_id)
+                            sticker_fields = {"message_type": 2, "sticker_id": sticker_id}
                         if not isinstance(content, str) or not content.strip() or not (0 < timestamp <= _MAX_TIMESTAMP):
                             continue
                         if content.strip() in _EXCLUDED_SYSTEM_PHRASES:
@@ -140,6 +150,7 @@ class AIHistoryManager:
                             "content": content,
                             "timestamp": timestamp,
                             "source": "client",
+                            **sticker_fields,
                         })
             except (OSError, UnicodeError) as exc:
                 warnings.append(f"{path.name}: 读取失败 {type(exc).__name__}")
@@ -176,9 +187,20 @@ class AIHistoryManager:
             return []
         return []
 
-    def _normalize_sqlite_messages(self, uid: int, rows: Iterable[dict]) -> list[dict]:
+    def _normalize_sqlite_messages(self, uid: int, rows: Iterable[dict], db=None) -> list[dict]:
+        rows = list(rows or [])
+        memory_ids = [str(row["id"]) for row in rows if isinstance(row, dict) and row.get("id")]
+        sticker_by_memory_id = {}
+        if memory_ids and hasattr(db, "query"):
+            sticker_rows = db.query(
+                "SELECT item_id, json_extract(value_json,'$.sticker_id') AS sticker_id, "
+                "json_extract(value_json,'$.msg_id') AS msg_id FROM ops_common "
+                "WHERE uid=? AND kind='ai_chat_sticker' AND item_id IN (SELECT value FROM json_each(?))",
+                (int(uid), json.dumps(memory_ids)),
+            )
+            sticker_by_memory_id = {row["item_id"]: row for row in sticker_rows}
         normalized = []
-        for row in rows or []:
+        for row in rows:
             if not isinstance(row, dict):
                 continue
             role = str(row.get("role", ""))
@@ -194,6 +216,11 @@ class AIHistoryManager:
             msg_id = _safe_int(row.get("id"))
             if msg_id <= 0:
                 msg_id = _synthetic_id(int(uid), char_id, role, content, timestamp)
+            sticker = sticker_by_memory_id.get(str(row.get("id")))
+            sticker_fields = {}
+            if sticker:
+                msg_id = int(sticker["msg_id"])
+                sticker_fields = {"message_type": 2, "sticker_id": int(sticker["sticker_id"])}
             normalized.append({
                 "id": msg_id,
                 "char_id": char_id,
@@ -201,12 +228,15 @@ class AIHistoryManager:
                 "content": content,
                 "timestamp": timestamp,
                 "source": "sqlite",
+                **sticker_fields,
             })
-        normalized.sort(key=lambda item: (item["timestamp"], item["id"]))
+        normalized.sort(key=lambda item: item["timestamp"])
         return normalized
 
     @staticmethod
     def _dedupe_key(message: dict) -> tuple:
+        if message.get("message_type") == 2:
+            return (int(message["char_id"]), message["role"], 2, int(message["id"]))
         return (
             int(message["char_id"]),
             message["role"],
@@ -224,12 +254,12 @@ class AIHistoryManager:
         sqlite_messages: Optional[Iterable[dict]] = None,
     ) -> dict:
         """返回按时间正序排列的合并历史；客户端重复项拥有更高优先级。"""
-        limit_int = max(1, min(500, int(limit)))
+        limit_int = max(1, int(limit))
         client_result = self.read_client_history(uid, char_id)
         client_messages = client_result["messages"]
         if sqlite_messages is None:
             sqlite_messages = self._read_sqlite_history(uid, char_id, max(limit_int * 2, 100), db=db)
-        sqlite_normalized = self._normalize_sqlite_messages(uid, sqlite_messages)
+        sqlite_normalized = self._normalize_sqlite_messages(uid, sqlite_messages, db=db)
 
         # 检查是否配置了截断时间戳 clear_ts（清空历史后，截断时间戳及之前的所有记录彻底屏蔽）
         clear_ts = 0
@@ -248,7 +278,7 @@ class AIHistoryManager:
         for message in client_messages:
             merged_by_key[self._dedupe_key(message)] = message
 
-        merged = sorted(merged_by_key.values(), key=lambda item: (item["timestamp"], item["id"]))
+        merged = sorted(merged_by_key.values(), key=lambda item: item["timestamp"])
         available_total = len(merged)
         messages = merged[-limit_int:]
         client_keys = {self._dedupe_key(message) for message in client_messages}

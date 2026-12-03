@@ -1,4 +1,4 @@
-import historicalInventory from '../../../panel_historical_items.json'
+import historicalInventory from '../data/panel_historical_items.json'
 
 /**
  * GM 控制台 API 统一通信客户端
@@ -31,21 +31,27 @@ export interface ModuleMountStatus {
   status: string
   desc: string
   tone: 'success' | 'warning' | 'danger' | 'accent' | 'default'
+  runtime_state?: 'loaded' | 'available' | 'serving' | 'disabled' | 'error' | 'unknown'
+}
+
+export interface ModuleRuntime {
+  available: string[]
+  loaded: string[]
 }
 
 export interface LinkStateInfo {
-  state: 'ready' | 'connected' | 'error'
+  state: 'ready' | 'connected' | 'error' | 'unknown'
   port?: number
-  https_port?: number
-  udp_port?: number
+  https_port?: number | null
+  udp_port?: number | null
   desc?: string
 }
 
 export interface UptimeInfo {
   local_seconds: number
   local_formatted: string
-  cumulative_seconds: number
-  cumulative_formatted: string
+  cumulative_seconds?: number
+  cumulative_formatted?: string
 }
 
 export interface MonthSignInData {
@@ -72,8 +78,9 @@ export interface OverviewStatusData {
   game_link?: LinkStateInfo
   uptime?: UptimeInfo
   platforms?: string[]
-  platform_info?: string
+  platform_info?: string | null
   modules?: ModuleMountStatus[]
+  module_runtime?: ModuleRuntime
   sign_in?: MonthSignInData
   metrics?: {
     memory_mb: number
@@ -86,11 +93,11 @@ export interface OverviewStatusData {
   host_ip?: string
   default_uid?: number
   save_owner_uid?: number | null
-  online_users?: number
-  total_users?: number
+  online_users?: number | null
+  total_users?: number | null
   cdn_mode?: 'off' | 'relay' | 'cache'
   capture_enabled?: boolean
-  version?: string
+  version?: string | null
   db_name?: string
   server_status?: string
   core_status?: string
@@ -431,13 +438,17 @@ export interface GachaPoolEntry {
 const STORAGE_KEY_API_BASE = 'gm_api_base'
 const STORAGE_KEY_ACTIVE_UID = 'gm_active_uid'
 
+function usesDesktopProxy(): boolean {
+  return typeof window !== 'undefined' && window.location.hostname === 'localserver.app'
+}
+
 export function getStoredApiBase(): string {
-  if (typeof window === 'undefined') return ''
+  if (typeof window === 'undefined' || usesDesktopProxy()) return ''
   return localStorage.getItem(STORAGE_KEY_API_BASE) || ''
 }
 
 export function setStoredApiBase(url: string): void {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || usesDesktopProxy()) return
   localStorage.setItem(STORAGE_KEY_API_BASE, url.trim().replace(/\/+$/, ''))
   window.dispatchEvent(new Event('gm-api-base-changed'))
 }
@@ -505,9 +516,22 @@ export const deleteSave = ({ filename, uid }: Pick<SaveEntry, 'filename' | 'uid'
     method: 'POST', body: JSON.stringify({ filename, uid }),
   })
 
+export const renameSave = ({
+  filename,
+  uid,
+  new_name,
+}: Pick<SaveEntry, 'filename' | 'uid'> & { new_name: string }) =>
+  apiRequest<{ old_filename?: string; filename: string; name: string; uid?: number }>('/api/gm/saves/rename', {
+    method: 'POST', body: JSON.stringify({ filename, uid, new_name }),
+  })
+
 export interface ApiProfile extends AIChatConfigData { id: string; name: string; type: string }
 export interface ApiProfiles { storage: string; active_id: string; profiles: ApiProfile[]; routes: Record<string, string> }
 export const fetchApiProfiles = () => apiRequest<ApiProfiles>('/api/gm/aichat/apis')
+export const fetchApiModels = (profileId: string) =>
+  apiRequest<{ profile_id: string; provider: string; models: string[] }>(
+    `/api/gm/aichat/models?profile_id=${encodeURIComponent(profileId)}`,
+  )
 export const updateApiProfiles = (payload: Record<string, unknown>) =>
   apiRequest<ApiProfiles>('/api/gm/aichat/apis', { method: 'POST', body: JSON.stringify(payload) })
 
@@ -524,19 +548,47 @@ export function resolveAssetUrl(assetPath: string): string {
 }
 
 /**
+ * 解析原生聊天表情图标 URL：
+ * 兼容 /web/...、/static_web/...、完整 http(s)/data URL 及 extracted_assets/... 相对路径。
+ */
+export function resolveStickerIconUrl(rawUrl?: string | null): string {
+  const trimmed = (rawUrl || '').trim()
+  if (!trimmed) return ''
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed
+  if (trimmed.startsWith('/web/')) {
+    if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+      return resolveAssetUrl(trimmed.slice('/web/'.length))
+    }
+    return trimmed
+  }
+  if (trimmed.startsWith('/static_web/')) {
+    if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+      return resolveAssetUrl(trimmed.slice('/static_web/'.length))
+    }
+    return trimmed
+  }
+  if (trimmed.startsWith('/api/')) return trimmed
+  return resolveAssetUrl(trimmed)
+}
+
+/**
  * 计算实际请求的基础 URL 前缀
  */
 export function resolveApiUrl(path: string): string {
-  const customBase = getStoredApiBase()
   const cleanPath = path.startsWith('/') ? path : `/${path}`
 
+  // The WebView2 host intercepts requests to this origin and forwards them to its Python process.
+  if (usesDesktopProxy()) return cleanPath
+
+  const customBase = getStoredApiBase()
   if (customBase) {
     return `${customBase}${cleanPath}`
   }
 
   // 若通过 file:/// 协议离线打开单文件控制台，默认回退到标准 80 端口直传服务
   if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
-    return `http://127.0.0.1:80${cleanPath}`
+    const desktopBase = (window as any).__LOCAL_SERVER_API_BASE__ || 'http://127.0.0.1:80'
+    return `${String(desktopBase).replace(/\/+$/, '')}${cleanPath}`
   }
 
   // 网页或开发服务器同源相对路径（由 Vite proxy 转发或 Flask 静态托管）
@@ -976,6 +1028,7 @@ export interface MailHistoryResponse {
   uid: number
   total: number
   history: GMMailRecord[]
+  legacy_history?: GMMailRecord[]
   db_mails: DBMailRecord[]
 }
 
@@ -1205,6 +1258,7 @@ export interface CalendarData {
 
 export interface AIChatConfigData {
   provider: string
+  type?: string
   model: string
   base_url: string
   api_key_masked: string
@@ -1214,7 +1268,60 @@ export interface AIChatConfigData {
   max_tokens: number
   temperature: number
   max_history_turns?: number
+  context_window_tokens?: number
   system_prefix?: string
+  supports_vision?: boolean
+  thinking_enabled?: boolean | null
+}
+
+export interface ChatStickerItem {
+  id: number
+  name: string
+  icon_url: string
+  category?: number | string
+  emotion_tag?: string
+  hero_name?: string
+}
+
+export interface AIChatMailAttachment {
+  id: number
+  name?: string
+  number: number
+  category?: string
+  player_specified?: boolean
+}
+
+export interface AIChatMailRecord {
+  mail_id: number
+  title: string
+  content: string
+  attachments: AIChatMailAttachment[]
+  sent_at?: number
+}
+
+export interface AIChatToolTraceItem {
+  name: string
+  ok: boolean
+}
+
+export interface AIChatRecentEvent {
+  type: string
+  name: string
+  timestamp?: number
+  [key: string]: unknown
+}
+
+export interface AIChatActivityCharacter {
+  char_id: number
+  last_time: number
+  proactive_unread: number
+  latest_proactive_msg_id: number
+}
+
+export interface AIChatActivityData {
+  characters: AIChatActivityCharacter[]
+  proactive_unread: number
+  marked?: number
 }
 
 export interface ChatHistoryMessage {
@@ -1222,10 +1329,39 @@ export interface ChatHistoryMessage {
   char_id: number
   role: 'user' | 'assistant'
   content: string
+  message_type?: number
+  sticker_id?: number
+  sticker_name?: string
+  sticker_icon_url?: string
+  send_status?: 'sending' | 'sent' | 'failed'
+  input_mode?: 'text' | 'vision'
+  vision_fallback?: boolean
+  thinking_enabled?: boolean | null
   timestamp: number
   model?: string
   latency_ms?: number
   is_fallback?: boolean
+  mail_records?: AIChatMailRecord[]
+  tool_trace?: AIChatToolTraceItem[]
+  proactive_reason?: string | null
+  event_type?: string | null
+  proactive_message_id?: number | null
+}
+
+export interface AIChatLastUsage {
+  input_tokens?: number | null
+  output_tokens?: number | null
+  reasoning_tokens?: number | null
+}
+
+export interface AIChatContextData {
+  used_tokens: number
+  context_window_tokens: number
+  reserved_output_tokens: number
+  estimated?: boolean
+  has_summary?: boolean
+  updated_at?: number | null
+  recent_events?: AIChatRecentEvent[]
 }
 
 export async function fetchAIChatCharacters(uid: number = getActiveUid()): Promise<ApiResponse<{ characters: CharacterItem[] }>> {
@@ -1258,20 +1394,110 @@ export async function testAIChatConnection(provider?: string, profileId?: string
   })
 }
 
+export function testAIChatPlainReply(
+  profileId: string,
+  content: string,
+  thinkingEnabled?: boolean | null,
+) {
+  return apiRequest<{ model: string; reply: string; latency_ms: number; thinking_enabled?: boolean | null }>(
+    '/api/gm/aichat/test_chat',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        profile_id: profileId,
+        content,
+        ...(typeof thinkingEnabled === 'boolean' ? { thinking_enabled: thinkingEnabled } : {}),
+      }),
+    },
+  )
+}
+
 export async function fetchAIChatHistory(charId?: number, limit: number = 50, uid: number = getActiveUid()): Promise<ApiResponse<{ messages: ChatHistoryMessage[]; total: number; source?: string }>> {
   const query = charId ? `uid=${uid}&char_id=${charId}&limit=${limit}` : `uid=${uid}&limit=${limit}`
   return apiRequest(`/api/gm/aichat/history?${query}`)
 }
 
-export async function sendAIChatMessage(charId: number, content: string, uid: number = getActiveUid()): Promise<ApiResponse<any>> {
+export async function fetchAIChatActivity(
+  uid: number = getActiveUid(),
+): Promise<ApiResponse<AIChatActivityData>> {
+  return apiRequest(`/api/gm/aichat/activity?uid=${uid}`)
+}
+
+export async function markAIChatActivityRead(
+  charId: number,
+  throughMsgId: number,
+  uid: number = getActiveUid(),
+): Promise<ApiResponse<AIChatActivityData>> {
+  return apiRequest('/api/gm/aichat/activity/read', {
+    method: 'POST',
+    body: JSON.stringify({
+      uid,
+      char_id: charId,
+      through_msg_id: throughMsgId,
+    }),
+  })
+}
+
+export async function fetchAIChatStickers(
+  uid: number = getActiveUid(),
+): Promise<ApiResponse<{ stickers: ChatStickerItem[] }>> {
+  return apiRequest(`/api/gm/aichat/stickers?uid=${uid}`)
+}
+
+export async function sendAIChatMessage(
+  charId: number,
+  content: string,
+  uid: number = getActiveUid(),
+  thinkingEnabled?: boolean | null,
+): Promise<ApiResponse<any>> {
   return apiRequest('/api/gm/aichat/chat', {
     method: 'POST',
-    body: JSON.stringify({ uid, char_id: charId, content }),
+    body: JSON.stringify({
+      uid,
+      char_id: charId,
+      content,
+      ...(typeof thinkingEnabled === 'boolean' ? { thinking_enabled: thinkingEnabled } : {}),
+    }),
+  })
+}
+
+export async function sendAIChatSticker(
+  charId: number,
+  stickerId: number,
+  uid: number = getActiveUid(),
+  thinkingEnabled?: boolean | null,
+): Promise<ApiResponse<any>> {
+  return apiRequest('/api/gm/aichat/chat', {
+    method: 'POST',
+    body: JSON.stringify({
+      uid,
+      char_id: charId,
+      message_type: 2,
+      sticker_id: stickerId,
+      ...(typeof thinkingEnabled === 'boolean' ? { thinking_enabled: thinkingEnabled } : {}),
+    }),
   })
 }
 
 export async function clearAIChatHistory(charId?: number, uid: number = getActiveUid()): Promise<ApiResponse<any>> {
   return apiRequest('/api/gm/aichat/clear_history', {
+    method: 'POST',
+    body: JSON.stringify({ uid, char_id: charId }),
+  })
+}
+
+export async function fetchAIChatContext(
+  charId: number,
+  uid: number = getActiveUid(),
+): Promise<ApiResponse<AIChatContextData>> {
+  return apiRequest(`/api/gm/aichat/context?uid=${uid}&char_id=${charId}`)
+}
+
+export async function compactAIChatContext(
+  charId: number,
+  uid: number = getActiveUid(),
+): Promise<ApiResponse<AIChatContextData>> {
+  return apiRequest('/api/gm/aichat/compact', {
     method: 'POST',
     body: JSON.stringify({ uid, char_id: charId }),
   })
@@ -1436,10 +1662,14 @@ export function isHistoricalInventoryItem(id: number): boolean {
   )
 }
 
-/** 历史活动物品、旧套装盒与试衣底片仅供展示。 */
+/** 邮件附件禁发规则，背包图鉴仍可展示禁发物品。 */
 export function isDisplayOnlyItem(id: number, type?: number, name?: string): boolean {
+  const isRestrictedCosmetic = Number.isInteger(id) && (
+    (id >= 12001 && id <= 12005) || (id >= 4600000 && id <= 4609999)
+  )
   return isHistoricalInventoryItem(id) || isTrialSkinFilm(id, name) || isSigilSetBox(id)
     || (id >= 200000 && id <= 600000 && type !== 7)
+    || isRestrictedCosmetic
 }
 
 // ===========================================================================
@@ -1757,7 +1987,7 @@ export interface ResourceDistributionData {
   saved_downloads?: { platform: ResourcePlatform; filename: string }[]
   platforms: Record<ResourcePlatform, ChannelManifestSelection & {
     channel_id: string; effective_id: string; effective: ManifestProfile; latest_native_id: string
-    fallback_active: boolean; notice: string
+    fallback_active: boolean; notice: string; asset_auto_available: boolean
     app_version?: string
   }>
 }
@@ -1786,6 +2016,14 @@ export const generateManifest = (input: ManifestGenerateInput & { preview_token:
 }>> => apiRequest('/api/gm/system/resource_manifests/generate', { method: 'POST', body: JSON.stringify(input) })
 export const removeManifest = (id: string): Promise<ApiResponse<ResourceDistributionData>> =>
   apiRequest('/api/gm/system/resource_manifests/remove', { method: 'POST', body: JSON.stringify({ id }) })
+export type ManifestDeleteInput =
+  | { id: string }
+  | { platform: ResourcePlatform; filename: string }
+export type ManifestDeleteResult =
+  | { kind: 'derived' | 'purged'; id: string; catalogue: ResourceDistributionData }
+  | { kind: 'saved'; platform: ResourcePlatform; filename: string; recycled_files: string[]; retained_voice: string[] }
+export const deleteManifest = (input: ManifestDeleteInput): Promise<ApiResponse<ManifestDeleteResult>> =>
+  apiRequest('/api/gm/system/resource_manifests/delete', { method: 'POST', body: JSON.stringify(input) })
 export const restoreManifest = (id: string): Promise<ApiResponse<ResourceDistributionData>> =>
   apiRequest('/api/gm/system/resource_manifests/restore', { method: 'POST', body: JSON.stringify({ id }) })
 
@@ -1907,12 +2145,18 @@ export async function cancelUpdateTask(): Promise<ApiResponse<{ cancelled: boole
 export type DownloadScope = 'required' | 'extended' | 'all'
 export type DownloadKind = 'assets' | 'voice' | 'manifest'
 export type VoiceLanguage = 'zh' | 'ja'
+export type VoiceManifestStatus = 'ready' | 'missing' | 'invalid' | 'unlisted'
+export interface SavedDownloadManifest {
+  platform: ResourcePlatform
+  filename: string
+  voice_status?: Record<VoiceLanguage, VoiceManifestStatus>
+}
 export interface DownloadTask {
   id: string; platform: ResourcePlatform; kind: DownloadKind; scope: DownloadScope
   voice_languages?: VoiceLanguage[]
   for_distribution?: boolean
   label: string; approved: boolean; state: string; created_at: number; message: string
-  source: { filename: string; label: string; sha256?: string }
+  source: { filename: string; label: string; sha256?: string; pending_voice?: boolean }
   group_id: string; progress_percent: number; speed_bps: number; wire_bytes: number
   stats: { total_files?: number; total_bytes?: number; cached_files?: number; cached_bytes?: number
     needed_files?: number; needed_bytes?: number; done_files?: number; done_bytes?: number
@@ -1931,12 +2175,13 @@ export interface DownloadQueueInput {
   platform: ResourcePlatform; kind: DownloadKind; scope: DownloadScope
   profile_id?: string; filename?: string; download: boolean; voice_languages?: VoiceLanguage[]
   for_distribution?: boolean
+  prepare_manifest?: boolean
 }
 export const fetchDownloadQueue = () => apiRequest<DownloadQueueData>('/api/gm/system/download_queue')
-export const fetchDownloadCatalogue = () => apiRequest<{ files: { platform: ResourcePlatform; filename: string }[] }>('/api/gm/system/download_queue/catalogue', { cache: 'no-store' })
+export const fetchDownloadCatalogue = () => apiRequest<{ files: SavedDownloadManifest[] }>('/api/gm/system/download_queue/catalogue', { cache: 'no-store' })
 export interface EnqueuedDownload { task_id: string; queue: DownloadQueueData }
 export const enqueueDownload = (body: DownloadQueueInput) => apiRequest<EnqueuedDownload>('/api/gm/system/download_queue', { method: 'POST', body: JSON.stringify(body) })
-export const enqueueOfficialManifest = (platform: ResourcePlatform, filename: string, voice_languages: VoiceLanguage[] = []) =>
+export const enqueueOfficialManifest = (platform: ResourcePlatform, filename: string, voice_languages: VoiceLanguage[] = ['zh', 'ja']) =>
   enqueueDownload({ platform, filename, kind: 'manifest', scope: 'all', download: false, voice_languages })
 export const operateDownload = (action: string, task_id?: string) => apiRequest<DownloadQueueData>('/api/gm/system/download_queue/action', { method: 'POST', body: JSON.stringify({ action, task_id }) })
 export const setDownloadQueueSettings = (parallel_tasks: number) => apiRequest<DownloadQueueData>('/api/gm/system/download_queue/settings', { method: 'POST', body: JSON.stringify({ parallel_tasks }) })
@@ -2031,6 +2276,21 @@ export interface LaunchConfigData extends LaunchOptions {
   available_replays?: ReplayMaterialItem[]
   has_replay_material?: boolean
   detected_host_ip?: string
+  windows_client_paths?: boolean
+  detected_client_dir?: string
+}
+
+export interface ClientInstallation {
+  game_dir: string
+  version: string
+  app_version: string
+}
+
+export function inspectClientInstallation(input: { path: string } | { scan_shortcuts: true }) {
+  return apiRequest<{ installations: ClientInstallation[] }>('/api/gm/system/client_installation', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
 }
 
 export async function fetchLaunchConfig(): Promise<ApiResponse<LaunchConfigData>> {

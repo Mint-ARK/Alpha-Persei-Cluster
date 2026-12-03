@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   BatteryCharging,
-  Ban,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -27,6 +26,7 @@ import {
   SearchField,
 } from '@heroui/react'
 import { PageHeader, Section, StatCard } from '../components/kit'
+import { confirmAction } from '../components/ConfirmDialog'
 import {
   fetchAccountProfile,
   modifyAccountBasic,
@@ -38,6 +38,7 @@ import {
   type StickerWall,
 } from '../lib/api'
 import { useServer } from '../lib/serverContext'
+import { toast } from '../lib/toast'
 import { PLAYER_AVATARS, avatarAssetPath, type AvatarItem } from '../lib/avatarAssets'
 import stickersCatalog from '../data/stickersCatalog.json'
 import CycleCards from './CycleCards'
@@ -188,8 +189,6 @@ export default function AccountsPanel() {
 
   const [profile, setProfile] = useState<AccountProfileData | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
-  const [actionMsg, setActionMsg] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
 
   // 昵称与签名编辑态
   const [editingNick, setEditingNick] = useState(false)
@@ -325,7 +324,6 @@ export default function AccountsPanel() {
     const requestId = ++profileRequestId.current
     const isCurrent = () => requestId === profileRequestId.current && accountUidRef.current === uid
     setProfileLoading(true)
-    setActionError(null)
     try {
       const res = await fetchAccountProfile(uid)
       if (!isCurrent()) return
@@ -384,8 +382,7 @@ export default function AccountsPanel() {
   }, [activeUid, isOnline])
 
   const showToast = (msg: string) => {
-    setActionMsg(msg)
-    setTimeout(() => setActionMsg(null), 3500)
+    toast.success(msg)
   }
 
   const handleSaveNick = async () => {
@@ -397,7 +394,7 @@ export default function AccountsPanel() {
       showToast(`昵称已成功修改为「${nickInput.trim()}」`)
       await loadProfile(targetUid)
     } catch (e: any) {
-      setActionError(`修改昵称失败: ${e.message}`)
+      toast.danger(`修改昵称失败: ${e.message}`)
     }
   }
 
@@ -409,16 +406,25 @@ export default function AccountsPanel() {
       showToast('个性签名已更新')
       await loadProfile(targetUid)
     } catch (e: any) {
-      setActionError(`修改签名失败: ${e.message}`)
+      toast.danger(`修改签名失败: ${e.message}`)
     }
   }
 
   const handleSaveBirthday = async (month: number, day: number) => {
+    if (month === 0) {
+      const confirmed = await confirmAction({
+        title: '清除账号生日确认',
+        message: `确定要清除 UID ${accountUid} 当前登记的生日信息吗？`,
+        detail: '清除后需要重新登录游戏客户端，才可再次设定新日期。',
+        confirmText: '确认清除生日',
+        tone: 'warning',
+      })
+      if (!confirmed) return
+    }
     const targetUid = accountUid
     const requestId = ++birthdayRequestId.current
     const isCurrent = () => requestId === birthdayRequestId.current && accountUidRef.current === targetUid
     setBirthdaySaving(true)
-    setActionError(null)
     try {
       await modifyAccountBirthday({ uid: targetUid, month, day })
       if (!isCurrent()) return
@@ -426,7 +432,7 @@ export default function AccountsPanel() {
       showToast(month === 0 ? '生日已清除，重新登录游戏后可再次设置' : '生日已更新，重新登录游戏后生效')
       await loadProfile(targetUid)
     } catch (e: any) {
-      if (isCurrent()) setActionError(`修改生日失败: ${e.message}`)
+      if (isCurrent()) toast.danger(`修改生日失败: ${e.message}`)
     } finally {
       if (isCurrent()) setBirthdaySaving(false)
     }
@@ -436,7 +442,6 @@ export default function AccountsPanel() {
   const handleSelectAvatar = async (avatarItem: AvatarItem) => {
     if (avatarSubmitting) return
     setAvatarError(null)
-    setActionError(null)
     setAvatarSubmitting(true)
     const targetUid = activeUid || DEFAULT_ACCOUNT_UID
     try {
@@ -446,7 +451,7 @@ export default function AccountsPanel() {
       await loadProfile(targetUid)
     } catch (e: any) {
       setAvatarError(`修改头像失败: ${e.message}`)
-      setActionError(`修改头像失败: ${e.message}`)
+      toast.danger(`修改头像失败: ${e.message}`)
     } finally {
       setAvatarSubmitting(false)
     }
@@ -487,20 +492,6 @@ export default function AccountsPanel() {
           </Button>
         }
       />
-
-      {/* 快捷操作反馈提示 */}
-      {actionMsg && (
-        <div className="flex items-center gap-2 rounded-xl bg-success-soft px-4 py-2.5 text-sm text-success-soft-foreground animate-in fade-in">
-          <Check className="size-4 shrink-0" />
-          <span>{actionMsg}</span>
-        </div>
-      )}
-      {actionError && (
-        <div className="flex items-center gap-2 rounded-xl bg-danger-soft px-4 py-2.5 text-sm text-danger-soft-foreground animate-in fade-in">
-          <Ban className="size-4 shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
 
       {/* 1. 顶部长矩形卡片：真实佩戴头像/头像框 + 玩家名/个签稍向右移 + 中部佩戴称号 */}
       <Card className="p-6">

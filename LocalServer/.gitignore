@@ -50,5 +50,6 @@ _ReSharper*/
 .idea/
 
 # Generated files
+/Assets/WebUI/
 Generated\ Files/
 *_wpftmp.csproj

@@ -18,6 +18,7 @@ import zlib
 
 ZLIB_MAGIC = b"\x78\x9c"          # zlib 魔数（素材帧实测）
 DEFAULT_COMPRESS_THRESHOLD = 10240  # payload >10KB 时 deflate（93级账号实测：明文最大9.5KB未压，zlib最小11KB已压）
+LOGIN_PLAINTEXT_COMMANDS = frozenset((30017, 91001, 25465))
 
 # ---------------- 帧常量 ----------------
 

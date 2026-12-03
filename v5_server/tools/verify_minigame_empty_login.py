@@ -19,7 +19,7 @@ class EmptyLoginTests(MemoryTests):
     def flood(self,fresh=False,compressed=False,dynamic=1):
         class Policy:
             def __init__(self,*args):pass
-            def allows(self,cmd):return cmd in COMMANDS
+            def allows(self,cmd):return cmd in COMMANDS or cmd==10201
             def report(self,log):pass
             def allows_empty_default(self,*args):return True
         calls=[];raw=[];timeouts=[]
@@ -35,6 +35,8 @@ class EmptyLoginTests(MemoryTests):
             if compressed:header[2]=1
             self.db.execute('INSERT INTO login_push(seq,cmd,header,payload,dynamic,payload_json) VALUES(?,?,?,?,?,?)',
                 (seq,cmd,bytes(header),zlib.compress(b'old capture') if compressed else b'old capture',dynamic,None))
+        self.db.execute('INSERT INTO login_push(seq,cmd,header,payload,dynamic) VALUES(?,?,?,?,?)',
+            (len(COMMANDS)+1,10201,generator.build_frame(10201,b'')[:11],b'',0))
         stubs={
             'new_player_login_policy':SimpleNamespace(LoginPolicy=Policy),
             'birthday_service':SimpleNamespace(ensure_official_mail=lambda *a:False),
@@ -59,6 +61,7 @@ class EmptyLoginTests(MemoryTests):
         self.assertEqual([r[0] for r in result],list(COMMANDS))
         self.assertTrue(all(payload==b'' and obj=={} for _,payload,obj in result))
         self.assertEqual([c for c in calls if c in COMMANDS],list(COMMANDS))
+        self.assertEqual(struct.unpack('>H',raw[-1][5:7])[0],10201)
         self.assertEqual(timeouts,[5,None])
 
     def test_existing_save_dynamic_empty_states_are_sent(self):self.flood()

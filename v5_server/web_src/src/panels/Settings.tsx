@@ -2,26 +2,26 @@ import { useState, useEffect, useCallback } from 'react'
 import {
   Database,
   RotateCw,
-  CreditCard,
-  Award,
-  AlertCircle,
-  CheckCircle2,
-  Sparkles,
-  ShieldAlert,
   Undo2,
   Save,
   Zap,
   Lock,
   KeyRound,
+  FolderOutput,
+  RefreshCw,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react'
 import {
   Button,
   Card,
+  Checkbox,
+  Chip,
   Description,
   Input,
   Label,
-  ListBox,
-  Select,
+  Separator,
   TextField,
   cn,
 } from '@heroui/react'
@@ -31,35 +31,44 @@ import {
   FieldGrid,
   PageHeader,
   Section,
-  PlainSwitch,
 } from '../components/kit'
-import ModelContributorsChart from '../components/ModelContributorsChart'
-import IDEContributorsGrid from '../components/IDEContributorsGrid'
+import { confirmAction } from '../components/ConfirmDialog'
+import { DesktopHostSettingsSection } from './HostEnvironment'
+import { SkinStudioSection } from './SkinStudioCard'
 import { useServer } from '../lib/serverContext'
+import { useDesktopHost } from '../lib/desktopHost'
+import { useTheme, type ThemeMode } from '../lib/theme'
+import { toast } from '../lib/toast'
 import {
   backupDatabase,
   hotReloadServer,
-  fetchRechargeStatus,
-  resetRechargeScope,
-  updatePaidRights,
-  type PaidRightsPatch,
   getStoredApiBase,
   setStoredApiBase,
-  type RechargeStatusData,
-  type RechargeResetScope,
   changeAdminPassword,
 } from '../lib/api'
 
-const densityOptions = [
-  { id: 'comfortable', label: '标准' },
-  { id: 'compact', label: '紧凑' },
-]
+interface SelectableDbEntry {
+  filename: string
+  sizeBytes: number
+  lastWriteTime: string
+}
+
+interface BackupResultSummary {
+  backupDir: string
+  files: { filename: string; destName: string; sizeBytes: number }[]
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${bytes} B`
+}
 
 export default function SettingsPanel() {
   const {
     status,
+    isOnline,
     resVersionInfo,
-    activeUid,
     consoleName,
     setConsoleName,
     operatorName,
@@ -67,12 +76,12 @@ export default function SettingsPanel() {
     managedSave,
     authEnabled,
   } = useServer()
+  const { isDesktopHost, hostState, callHost } = useDesktopHost()
+  const { mode: themeMode, setMode: setThemeMode, resolved: resolvedTheme, systemResolved } = useTheme()
 
-  // 基础设置状态与本地持久化
   const [name, setName] = useState(consoleName)
   const [operator, setOperator] = useState(operatorName)
   const [apiBase, setApiBase] = useState(getStoredApiBase)
-  const [density, setDensity] = useState(() => localStorage.getItem('cp_density') || 'comfortable')
 
   useEffect(() => {
     setName(consoleName)
@@ -82,21 +91,12 @@ export default function SettingsPanel() {
     setOperator(operatorName)
   }, [operatorName])
 
-  // Toast 消息
-  const [toastMsg, setToastMsg] = useState<{
-    text: string
-    tone: 'success' | 'warning' | 'danger' | 'info'
-  } | null>(null)
-
   const showToast = (tone: 'success' | 'warning' | 'danger' | 'info', text: string) => {
-    setToastMsg({ tone, text })
-    setTimeout(() => {
-      setToastMsg((cur) => (cur?.text === text ? null : cur))
-    }, 3500)
+    toast.show(text, tone)
   }
 
   const handleSaveSettings = () => {
-    const address = apiBase.trim().replace(/\/+$/, '')
+    const address = isDesktopHost ? '' : apiBase.trim().replace(/\/+$/, '')
     if (address) {
       try {
         const url = new URL(address)
@@ -108,12 +108,30 @@ export default function SettingsPanel() {
     }
     setConsoleName(name.trim() || 'V5 控制面板')
     setOperatorName(operator.trim() || 'admin')
-    localStorage.setItem('cp_density', density)
     showToast('success', '偏好设置已成功保存并实时更新顶栏与侧边栏')
-    if (address !== getStoredApiBase()) setStoredApiBase(address)
+    if (!isDesktopHost && address !== getStoredApiBase()) setStoredApiBase(address)
   }
 
-  // 管理密码修改状态
+  const handleResetSettings = async () => {
+    const confirmed = await confirmAction({
+      title: '恢复默认面板偏好确认',
+      message: '确定要将控制台名称与操作员标识恢复为初始默认值吗？',
+      confirmText: '确认恢复默认',
+      tone: 'warning',
+    })
+    if (!confirmed) return
+    const defName = 'V5 控制面板'
+    const defOp = 'admin'
+    setName(defName)
+    setOperator(defOp)
+    setApiBase(getStoredApiBase())
+    setConsoleName(defName)
+    setOperatorName(defOp)
+    setThemeMode('system')
+    showToast('info', '偏好设置与界面主题已恢复为初始默认值（跟随系统）')
+  }
+
+  // 管理密码修改
   const [curPwd, setCurPwd] = useState('')
   const [newPwd, setNewPwd] = useState('')
   const [confirmPwd, setConfirmPwd] = useState('')
@@ -159,31 +177,81 @@ export default function SettingsPanel() {
     }
   }
 
-  const handleResetSettings = () => {
-    const defName = 'V5 控制面板'
-    const defOp = 'admin'
-    const defDensity = 'comfortable'
-    setName(defName)
-    setOperator(defOp)
-    setApiBase(getStoredApiBase())
-    setDensity(defDensity)
-    setConsoleName(defName)
-    setOperatorName(defOp)
-    localStorage.setItem('cp_density', defDensity)
-    showToast('info', '偏好设置已恢复为初始默认值')
+  // 数据库选择性备份与服务运维
+  const [dbList, setDbList] = useState<SelectableDbEntry[]>([])
+  const [dbListLoading, setDbListLoading] = useState(false)
+  const [selectedDbs, setSelectedDbs] = useState<string[]>([])
+  const [backupLoading, setBackupLoading] = useState(false)
+  const [backupResult, setBackupResult] = useState<BackupResultSummary | null>(null)
+  const [hotReloadLoading, setHotReloadLoading] = useState(false)
+  const [lastWebBackupInfo, setLastWebBackupInfo] = useState<string | null>(null)
+
+  const loadDatabases = useCallback(async () => {
+    if (!isDesktopHost) return
+    setDbListLoading(true)
+    try {
+      const res = await callHost<{ serverDir: string; databases: SelectableDbEntry[] }>('db.list')
+      const rows = Array.isArray(res?.databases) ? res.databases : []
+      setDbList(rows)
+      setSelectedDbs((prev) => {
+        const available = new Set(rows.map((r) => r.filename))
+        const retained = prev.filter((f) => available.has(f))
+        if (retained.length > 0) return retained
+        const preferred = managedSave?.filename && available.has(managedSave.filename)
+          ? [managedSave.filename]
+          : available.has('account.db')
+            ? ['account.db']
+            : rows.length > 0
+              ? [rows[0].filename]
+              : []
+        return preferred
+      })
+    } catch (err: any) {
+      showToast('danger', err?.message || '读取数据库列表失败')
+    } finally {
+      setDbListLoading(false)
+    }
+  }, [isDesktopHost, callHost, managedSave?.filename])
+
+  useEffect(() => {
+    if (isDesktopHost && hostState?.initialized) {
+      void loadDatabases()
+    }
+  }, [isDesktopHost, hostState?.initialized, hostState?.serverDir, loadDatabases])
+
+  const handleDesktopBackup = async () => {
+    if (selectedDbs.length === 0) {
+      showToast('warning', '请至少勾选一个需要备份的数据库')
+      return
+    }
+    setBackupLoading(true)
+    try {
+      const res = await callHost<{
+        cancelled?: boolean
+        backupDir?: string
+        files?: { filename: string; destName: string; sizeBytes: number }[]
+      }>('db.backup', { filenames: selectedDbs })
+      if (res?.cancelled) {
+        showToast('info', '已取消选择备份目录')
+        return
+      }
+      if (res?.backupDir && Array.isArray(res.files)) {
+        setBackupResult({ backupDir: res.backupDir, files: res.files })
+        showToast('success', `已备份 ${res.files.length} 个数据库至 backup 子目录`)
+      }
+    } catch (err: any) {
+      showToast('danger', err?.message || '备份数据库失败')
+    } finally {
+      setBackupLoading(false)
+    }
   }
 
-  // 服务端运维状态
-  const [backupLoading, setBackupLoading] = useState(false)
-  const [hotReloadLoading, setHotReloadLoading] = useState(false)
-  const [lastBackupInfo, setLastBackupInfo] = useState<string | null>(null)
-
-  const handleBackupDb = async () => {
+  const handleWebFallbackBackup = async () => {
     setBackupLoading(true)
     try {
       const res = await backupDatabase()
       if (res && res.code === 0 && res.data) {
-        setLastBackupInfo(res.data.backup_filename)
+        setLastWebBackupInfo(res.data.backup_filename)
         showToast('success', `数据库快照备份成功: ${res.data.backup_filename}`)
       } else {
         showToast('danger', res?.msg || '备份数据库快照失败')
@@ -212,106 +280,34 @@ export default function SettingsPanel() {
     }
   }
 
-  // 战令与充值状态管理
-  const [rechargeData, setRechargeData] = useState<RechargeStatusData | null>(null)
-  const [rechargeLoading, setRechargeLoading] = useState(false)
-  const [resettingScope, setResettingScope] = useState<string | null>(null)
-  const [rightsSaving, setRightsSaving] = useState(false)
-
-  const changeRights = async (changes: PaidRightsPatch) => {
-    if (!activeUid || rightsSaving) return
-    setRightsSaving(true)
-    try {
-      const res = await updatePaidRights(changes, activeUid)
-      if (res.code !== 0) throw new Error(res.msg || '权益保存失败')
-      await loadRechargeStatus()
-      showToast('success', '权益状态已保存')
-    } catch (e: any) {
-      showToast('danger', e?.message || '权益保存失败')
-    } finally {
-      setRightsSaving(false)
-    }
-  }
-
-  const displayDeadline = (ts: number | undefined) => ts
-    ? new Date(ts * 1000).toLocaleString('zh-CN', { hour12: false }) : '未购买'
-
-  const loadRechargeStatus = useCallback(async () => {
-    if (!activeUid) return
-    setRechargeLoading(true)
-    try {
-      const res = await fetchRechargeStatus(activeUid)
-      if (res && res.code === 0 && res.data) {
-        setRechargeData(res.data)
-      }
-    } catch (e) {
-      // 离线时不打断主流程
-    } finally {
-      setRechargeLoading(false)
-    }
-  }, [activeUid])
-
-  useEffect(() => {
-    loadRechargeStatus()
-  }, [loadRechargeStatus])
-
-  const handleResetRecharge = async (scope: RechargeResetScope, label: string) => {
-    setResettingScope(scope)
-    try {
-      const res = await resetRechargeScope(scope, activeUid)
-      if (res && res.code === 0) {
-        showToast('success', `已成功重置【${label}】数据`)
-        await loadRechargeStatus()
-      } else {
-        showToast('danger', res?.msg || `重置【${label}】失败`)
-      }
-    } catch (e: any) {
-      showToast('danger', e?.message || '重置网络请求异常')
-    } finally {
-      setResettingScope(null)
-    }
-  }
-
   return (
-    <div className="relative space-y-6">
-      {/* 浮动提示通知 */}
-      {toastMsg && (
-        <div
-          className={cn(
-            'fixed top-6 right-6 z-50 flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-xl backdrop-blur-md transition-all animate-in fade-in slide-in-from-top-2',
-            toastMsg.tone === 'success' && 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-400',
-            toastMsg.tone === 'warning' && 'bg-amber-500/15 border border-amber-500/30 text-amber-400',
-            toastMsg.tone === 'danger' && 'bg-rose-500/15 border border-rose-500/30 text-rose-400',
-            toastMsg.tone === 'info' && 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-400'
-          )}
-        >
-          {toastMsg.tone === 'success' && <CheckCircle2 className="size-4 shrink-0" />}
-          {toastMsg.tone === 'danger' && <AlertCircle className="size-4 shrink-0" />}
-          {toastMsg.tone === 'warning' && <AlertCircle className="size-4 shrink-0" />}
-          {toastMsg.tone === 'info' && <Sparkles className="size-4 shrink-0" />}
-          <span>{toastMsg.text}</span>
-        </div>
-      )}
-
+    <div className="space-y-6">
       <PageHeader
-        title="系统设置"
-        description="控制台显示偏好、当前存档工作区与服务端运维工具。"
+        title="设置"
+        description="统一管理桌面启动壳本机环境、控制面板基础偏好与数据库选择性备份。"
         actions={
           <>
-            <Button size="sm" variant="secondary" className="gap-1.5" onPress={handleResetSettings}>
+            <Button size="sm" variant="secondary" className="gap-1.5" onPress={() => void handleResetSettings()}>
               <Undo2 className="size-3.5" />
-              恢复默认
+              恢复默认偏好
             </Button>
             <Button size="sm" className="gap-1.5" onPress={handleSaveSettings}>
               <Save className="size-3.5" />
-              保存设置
+              保存面板偏好
             </Button>
           </>
         }
       />
 
+      {/* 1. 启动壳本机环境与系统设置（仅桌面宿主可见） */}
+      {isDesktopHost && <DesktopHostSettingsSection />}
+
+      {/* 1.5 外观与皮肤工作室（主题皮肤预设、强调色/圆角/描边、自定义壁纸与毛玻璃） */}
+      <SkinStudioSection />
+
+      {/* 2. 基础设置与存档工作区 + 数据库备份与服务运维 */}
       <div className="grid gap-4 lg:grid-cols-5">
-        {/* 基础设置与当前存档 (占 2 列) */}
+        {/* 左侧：基础设置与存档工作区 (占 2 列) */}
         <Section title="基础设置与存档工作区" description="控制台标识、操作员与当前管理存档" className="lg:col-span-2">
           <Card className="h-full p-5">
             <Card.Content className="space-y-4">
@@ -327,36 +323,68 @@ export default function SettingsPanel() {
                 </TextField>
 
                 <TextField fullWidth isReadOnly value={managedSave?.name || '尚未选择存档'}>
-                  <Label>当前管理存档</Label><Input />
-                  <Description className="break-words">{managedSave
-                    ? `${managedSave.nick} · Lv.${managedSave.level} · UID ${managedSave.uid}`
-                    : '请在顶栏选择存档'}</Description>
+                  <Label>当前管理存档</Label>
+                  <Input />
+                  <Description className="break-words">
+                    {managedSave
+                      ? `${managedSave.nick} · Lv.${managedSave.level} · UID ${managedSave.uid}`
+                      : '请在顶栏选择存档'}
+                  </Description>
                 </TextField>
-
-                <Select
-                  fullWidth
-                  selectedKey={density}
-                  onSelectionChange={(key) => setDensity(String(key))}
-                >
-                  <Label>列表密度</Label>
-                  <Select.Trigger>
-                    <Select.Value />
-                    <Select.Indicator />
-                  </Select.Trigger>
-                  <Select.Popover>
-                    <ListBox>
-                      {densityOptions.map((option) => (
-                        <ListBox.Item key={option.id} id={option.id}>
-                          {option.label}
-                        </ListBox.Item>
-                      ))}
-                    </ListBox>
-                  </Select.Popover>
-                </Select>
               </FieldGrid>
 
-              {/* 存档管理统一入口 */}
-              <div className="rounded-xl border border-separator/80 bg-default/25 p-3 space-y-3">
+              <div className="space-y-2.5 rounded-xl border border-separator/80 bg-default/25 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground">界面外观与启动动画主题</span>
+                  <Chip size="sm" variant="soft" color={resolvedTheme === 'dark' ? 'accent' : 'default'}>
+                    <Chip.Label>
+                      {themeMode === 'system'
+                        ? `跟随系统（当前${systemResolved === 'dark' ? '暗夜' : '白昼'}）`
+                        : resolvedTheme === 'dark'
+                          ? '暗夜深色'
+                          : '白昼浅色'}
+                    </Chip.Label>
+                  </Chip>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-surface-secondary/70 p-1">
+                  {([
+                    { id: 'light', label: '白昼', icon: Sun },
+                    { id: 'dark', label: '暗夜', icon: Moon },
+                    { id: 'system', label: '跟随系统', icon: Monitor },
+                  ] as const satisfies readonly { id: ThemeMode; label: string; icon: typeof Sun }[]).map((opt) => {
+                    const active = themeMode === opt.id
+                    const Icon = opt.icon
+                    return (
+                      <Button
+                        key={opt.id}
+                        size="sm"
+                        variant={active ? 'primary' : 'ghost'}
+                        className="h-8 gap-1.5 text-xs"
+                        onPress={() => {
+                          setThemeMode(opt.id)
+                          toast.info(
+                            opt.id === 'system'
+                              ? `已设为跟随系统主题（当前：${systemResolved === 'dark' ? '暗夜深色' : '白昼浅色'}）`
+                              : opt.id === 'dark'
+                                ? '已切换至暗夜深色风格'
+                                : '已切换至白昼浅色风格',
+                          )
+                        }}
+                      >
+                        <Icon className="size-3.5" />
+                        <span>{opt.label}</span>
+                      </Button>
+                    )
+                  })}
+                </div>
+
+                <p className="text-[11px] leading-relaxed text-muted">
+                  切换后实时应用并自动记忆；启动动画也会同步匹配白昼/暗夜视觉基调，避免强光反差刺眼。
+                </p>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-separator/80 bg-default/25 p-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-semibold">
                     <Database className="size-3.5 text-accent" />
@@ -377,19 +405,14 @@ export default function SettingsPanel() {
                 </div>
               </div>
 
-              <TextField
-                fullWidth
-                value={apiBase}
-                onChange={setApiBase}
-              >
+              {!isDesktopHost && <TextField fullWidth value={apiBase} onChange={setApiBase}>
                 <Label>控制面板服务端地址</Label>
                 <Input className="font-mono" placeholder="留空默认同源相对路径 (自动跟随当前访问主机)" />
                 <Description>用于面板连接游戏服务端，保存设置后应用；留空跟随当前页面地址。AI模型接口与密钥请到“AI修正者”配置。</Description>
-              </TextField>
+              </TextField>}
 
-              {/* 公网安全管理密码修改卡片 (仅在后台启用密码保护时展示) */}
               {authEnabled && (
-                <div className="rounded-xl border border-separator/80 bg-default/25 p-3.5 space-y-3">
+                <div className="space-y-3 rounded-xl border border-separator/80 bg-default/25 p-3.5">
                   <div className="flex items-center gap-1.5 text-xs font-semibold">
                     <Lock className="size-3.5 text-accent" />
                     <span>公网安全与管理口令 (PBKDF2-SHA256)</span>
@@ -418,7 +441,7 @@ export default function SettingsPanel() {
                     <Button
                       size="sm"
                       variant="secondary"
-                      className="w-full gap-1.5 mt-1"
+                      className="mt-1 w-full gap-1.5"
                       isDisabled={pwdBusy || !curPwd || !newPwd || !confirmPwd}
                       onPress={handleChangePassword}
                     >
@@ -432,291 +455,222 @@ export default function SettingsPanel() {
           </Card>
         </Section>
 
-        {/* 战令与充值状态管理 (占 3 列) */}
+        {/* 右侧：数据库选择性备份与服务运维 (占 3 列) */}
         <Section
-          title="战令与充值状态管理"
-          description="针对当前活跃账号的付费状态、战令等级、首充双倍及新手福利快速查看与原子重置"
+          title="数据库备份与服务运维"
+          description="勾选需要备份的数据库并选定目标目录（自动创建 backup 子文件夹），以及服务热重载"
           className="lg:col-span-3"
         >
-          <Card className="flex h-full flex-col justify-between p-5">
-            <Card.Content className="space-y-4">
-              <div className="flex items-center justify-between border-b border-separator pb-3">
-                <div className="flex items-center gap-2">
-                  <CreditCard className="size-4 text-accent" />
-                  <span className="text-sm font-semibold">目标玩家 UID:</span>
-                  <span className="font-mono text-sm font-bold text-accent">{activeUid || 10001}</span>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 gap-1 px-2 text-xs"
-                  isDisabled={rechargeLoading}
-                  onPress={loadRechargeStatus}
-                >
-                  <RotateCw className={cn('size-3.5', rechargeLoading && 'animate-spin')} />
-                  刷新状态
-                </Button>
-              </div>
-
-              {/* 战令与充值核心状态展示卡 */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-separator bg-default/40 p-3">
-                  <div className="text-xs text-muted">战令开通状态</div>
-                  <div className="mt-1 flex items-center gap-1.5 font-semibold">
-                    <Award className="size-4 text-warning" />
-                    <span>
-                      {rechargeData?.battlepass?.pay_level === 0
-                        ? '未开通'
-                        : rechargeData?.battlepass?.pay_level === 201
-                        ? '进阶合约'
-                        : rechargeData?.battlepass?.pay_level === 202
-                        ? '深度合约'
-                        : '未就绪'}
-                    </span>
-                  </div>
-                  <div className="mt-1 font-mono text-[11px] text-muted">
-                    经验(ID:14): {rechargeData?.battlepass?.exp_14 ?? 0}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-separator bg-default/40 p-3">
-                  <div className="text-xs text-muted">累充总金额</div>
-                  <div className="mt-1 font-mono text-base font-bold text-success">
-                    ¥{rechargeData?.total_recharge_yuan?.toFixed(2) ?? '0.00'}
-                  </div>
-                  <div className="mt-1 text-[11px] text-muted">
-                    累计 {rechargeData?.total_recharge_num ?? 0} 积分 (元)
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-separator bg-default/40 p-3 sm:col-span-1 col-span-2">
-                  <div className="text-xs text-muted">首充双倍状态</div>
-                  <div className="mt-1 flex items-center gap-1.5 font-semibold">
-                    <Sparkles className="size-4 text-cyan-400" />
-                    <span>已充 {rechargeData?.first_recharge_ids?.length ?? 0} 档</span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-muted">
-                    {rechargeData?.first_recharge_ids && rechargeData.first_recharge_ids.length > 0
-                      ? `已消ID: ${rechargeData.first_recharge_ids.slice(0, 3).join(',')}${
-                          rechargeData.first_recharge_ids.length > 3 ? '...' : ''
-                        }`
-                      : '各档位首充双倍均保留'}
-                  </div>
-                </div>
-              </div>
-
-              {/* 新手福利与货币情况 */}
-              <div className="rounded-xl border border-separator/80 bg-default/20 p-3 text-xs">
-                <div className="mb-2 font-medium text-muted">附加福利与货币状态:</div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 font-mono text-[11px]">
-                  <div>首充领奖1: {rechargeData?.noob_welfare?.fr_first_gear ? '已领' : '未领'}</div>
-                  <div>首充领奖2: {rechargeData?.noob_welfare?.fr_second_gear ? '已领' : '未领'}</div>
-                  <div>18元签到天数: {rechargeData?.noob_welfare?.fr_now_sign ?? 0} 天</div>
-                  <div>月卡新手福利标记: {rechargeData?.noob_welfare?.mc_flag ? '已开启' : '未开启'}</div>
-                </div>
-              </div>
-
-              <div className="space-y-4 rounded-xl border border-separator p-4">
-                <Select fullWidth selectedKey={String(rechargeData?.battlepass?.pay_level ?? 0)}
-                  isDisabled={!rechargeData || rightsSaving || rechargeLoading || resettingScope !== null}
-                  onSelectionChange={(key) => {
-                    const tier = Number(key)
-                    if ([0, 201, 202].includes(tier)) changeRights({ pay_level: tier as 0 | 201 | 202 })
-                  }}>
-                  <Label>本期战令档位</Label>
-                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-                  <Select.Popover><ListBox>
-                    <ListBox.Item id="0">免费合约</ListBox.Item>
-                    <ListBox.Item id="201">进阶合约</ListBox.Item>
-                    <ListBox.Item id="202">深度合约</ListBox.Item>
-                  </ListBox></Select.Popover>
-                  <Description>每周一05:00换期，保留档位；深度赠礼每期一封，切换不会重复发。</Description>
-                </Select>
-                <div className="text-xs text-muted">
-                  本期结束：{displayDeadline(rechargeData?.battlepass?.cycle_end)} · 深度赠礼：
-                  {rechargeData?.battlepass?.premium_gift_issued ? '本期已发' : '本期待发'}
-                </div>
-                <div className="flex items-center justify-between gap-4 border-t border-separator pt-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="text-sm font-medium">恒定观测 · 长期权益</div>
-                    <div className="text-xs text-muted">每日90移转之辉，关闭长期权益后已购余期仍有效。</div>
-                    <div className="text-xs text-muted">
-                      {rechargeData?.small_month_card?.active ? '生效中' : '未生效'} ·
-                      今日{rechargeData?.small_month_card?.signed_today ? '已领取' : '未领取'}
+          <Card className="flex h-full flex-col justify-between gap-5 p-5">
+            <div className="space-y-4">
+              {isDesktopHost ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Database className="size-4 text-accent" />
+                      <span className="text-sm font-semibold text-foreground">选择需要备份的数据库</span>
+                      <Chip size="sm" variant="soft" color="accent">
+                        <Chip.Label>已选 {selectedDbs.length} / {dbList.length}</Chip.Label>
+                      </Chip>
                     </div>
-                    <div className="break-words text-xs text-muted">已购到期：{displayDeadline(rechargeData?.small_month_card?.paid_until)}</div>
-                  </div>
-                  <PlainSwitch label="恒定观测长期权益"
-                    isSelected={!!rechargeData?.small_month_card?.long_term}
-                    isDisabled={!rechargeData || rightsSaving || rechargeLoading || resettingScope !== null}
-                    onChange={(value) => changeRights({ small_long_term: value })} />
-                </div>
-                <div className="flex items-center justify-between gap-4 border-t border-separator pt-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="text-sm font-medium">百宝囊 · 自动续期</div>
-                    <div className="text-xs text-muted">每30天自然轮换；关闭续期保留当前有效期，遗漏奖励通过邮件补发。</div>
-                    <div className="text-xs text-muted">
-                      {rechargeData?.big_month_card?.active ? '生效中' : '未生效'} ·
-                      本期已结算{rechargeData?.big_month_card?.sign_days ?? 0}天 ·
-                      今日{rechargeData?.big_month_card?.signed_today ? '已领取' : '未领取'}
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs"
+                        isDisabled={dbListLoading || dbList.length === 0}
+                        onPress={() => setSelectedDbs(dbList.map((d) => d.filename))}
+                      >
+                        全选
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs"
+                        isDisabled={dbListLoading || selectedDbs.length === 0}
+                        onPress={() => setSelectedDbs([])}
+                      >
+                        清空
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 gap-1 px-2.5 text-xs"
+                        isDisabled={dbListLoading}
+                        onPress={() => void loadDatabases()}
+                      >
+                        <RefreshCw className={cn('size-3', dbListLoading && 'animate-spin')} />
+                        刷新列表
+                      </Button>
                     </div>
-                    <div className="break-words text-xs text-muted">本期结束：{displayDeadline(rechargeData?.big_month_card?.cycle_end)}</div>
                   </div>
-                  <PlainSwitch label="百宝囊自动续期"
-                    isSelected={!!rechargeData?.big_month_card?.auto_renew}
-                    isDisabled={!rechargeData || rightsSaving || rechargeLoading || resettingScope !== null}
-                    onChange={(value) => changeRights({ big_auto_renew: value })} />
+
+                  <div className="max-h-[260px] space-y-2 overflow-y-auto rounded-xl border border-separator/70 bg-surface-secondary/35 p-3 cp-scroll">
+                    {dbList.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-muted">
+                        {dbListLoading ? '正在扫描服务端数据库文件…' : '未在服务端目录检测到可备份的数据库文件'}
+                      </div>
+                    ) : (
+                      dbList.map((db) => {
+                        const checked = selectedDbs.includes(db.filename)
+                        const isMounted = managedSave?.filename === db.filename
+                        return (
+                          <div
+                            key={db.filename}
+                            className={cn(
+                              'flex items-center justify-between gap-3 rounded-xl border px-3 py-2 transition-colors',
+                              checked
+                                ? 'border-accent/40 bg-accent-soft/30'
+                                : 'border-separator/60 bg-surface/70 hover:bg-surface',
+                            )}
+                          >
+                            <Checkbox
+                              isSelected={checked}
+                              isDisabled={backupLoading}
+                              onChange={(isSel) => {
+                                setSelectedDbs((prev) =>
+                                  isSel
+                                    ? prev.includes(db.filename)
+                                      ? prev
+                                      : [...prev, db.filename]
+                                    : prev.filter((item) => item !== db.filename),
+                                )
+                              }}
+                            >
+                              <Checkbox.Content>
+                                <Checkbox.Control>
+                                  <Checkbox.Indicator />
+                                </Checkbox.Control>
+                                <Label className="font-mono text-xs font-medium text-foreground cursor-pointer">
+                                  {db.filename}
+                                </Label>
+                              </Checkbox.Content>
+                            </Checkbox>
+
+                            <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted">
+                              {isMounted && (
+                                <Chip size="sm" variant="soft" color="success">
+                                  <Chip.Label>当前存档</Chip.Label>
+                                </Chip>
+                              )}
+                              <span className="font-mono tabular-nums">{formatFileSize(db.sizeBytes)}</span>
+                              <span className="hidden font-mono sm:inline">{db.lastWriteTime}</span>
+                            </div>
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-muted">
+                      选定目标文件夹后，会自动在其下创建 <code className="font-mono text-foreground">backup</code> 子文件夹保存带时间戳快照。
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      className="gap-1.5"
+                      isDisabled={backupLoading || selectedDbs.length === 0}
+                      onPress={() => void handleDesktopBackup()}
+                    >
+                      {backupLoading ? (
+                        <RotateCw className="size-3.5 animate-spin" />
+                      ) : (
+                        <FolderOutput className="size-3.5" />
+                      )}
+                      {backupLoading ? '正在备份…' : '选择目录并备份所选数据库'}
+                    </Button>
+                  </div>
+
+                  {backupResult && (
+                    <div className="space-y-1.5 rounded-xl border border-success/30 bg-success-soft/50 p-3 text-xs text-success-soft-foreground">
+                      <div className="font-semibold">
+                        已完成备份（共 {backupResult.files.length} 个文件）：
+                      </div>
+                      <div className="font-mono text-[11px] break-all">
+                        目录：{backupResult.backupDir}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {backupResult.files.map((f) => (
+                          <span
+                            key={f.destName}
+                            className="rounded-md bg-surface/80 px-2 py-0.5 font-mono text-[11px] text-foreground"
+                          >
+                            {f.destName}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <div className="text-xs text-muted">
+                    当前运行在普通浏览器模式，点击下方按钮可在服务端默认 <code className="font-mono">db_backup/</code> 目录生成当前活动库快照。
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="gap-1.5"
+                      isDisabled={backupLoading || !isOnline}
+                      onPress={handleWebFallbackBackup}
+                    >
+                      {backupLoading ? <RotateCw className="size-4 animate-spin" /> : <Database className="size-4" />}
+                      备份当前数据库
+                    </Button>
+                    {lastWebBackupInfo && (
+                      <span className="font-mono text-xs text-success">最近快照：{lastWebBackupInfo}</span>
+                    )}
+                  </div>
                 </div>
-                <p className="text-xs leading-relaxed text-muted">周补给25,000经验；日活前三档追加4,000／5,000／6,000，周活前三档追加10,000／12,000／16,000。新增经验不占战令任务周额度。权益开关不计累充，游戏购买照常计入。</p>
-              </div>
-            </Card.Content>
+              )}
 
-            {/* 快速重置工具栏 */}
-            <Card.Footer className="flex flex-wrap items-center justify-between gap-2 border-t border-separator pt-4">
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isDisabled={resettingScope !== null}
-                  onPress={() => handleResetRecharge('battlepass', '战令与领奖状态')}
-                >
-                  {resettingScope === 'battlepass' && <RotateCw className="size-3.5 animate-spin" />}
-                  重设战令
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isDisabled={resettingScope !== null}
-                  onPress={() => handleResetRecharge('first_recharge', '首充双倍')}
-                >
-                  {resettingScope === 'first_recharge' && <RotateCw className="size-3.5 animate-spin" />}
-                  重设首充双倍
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isDisabled={resettingScope !== null}
-                  onPress={() => handleResetRecharge('noob_welfare', '新手福利')}
-                >
-                  {resettingScope === 'noob_welfare' && <RotateCw className="size-3.5 animate-spin" />}
-                  重设新手福利
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isDisabled={resettingScope !== null}
-                  onPress={() => handleResetRecharge('total_recharge', '累充总额')}
-                >
-                  {resettingScope === 'total_recharge' && <RotateCw className="size-3.5 animate-spin" />}
-                  重设累充额度
-                </Button>
-              </div>
+              <Separator className="opacity-50" />
 
-              <Button
-                size="sm"
-                variant="danger"
-                className="gap-1.5"
-                isDisabled={resettingScope !== null}
-                onPress={() => handleResetRecharge('all', '全部付费数据')}
-              >
-                {resettingScope === 'all' ? (
-                  <RotateCw className="size-3.5 animate-spin" />
-                ) : (
-                  <ShieldAlert className="size-3.5" />
-                )}
-                全部付费重置
-              </Button>
-            </Card.Footer>
-          </Card>
-        </Section>
-      </div>
+              {/* 服务摘要与热重载 */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-foreground">运行摘要与配置热载</span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="gap-1.5"
+                    isDisabled={hotReloadLoading || !isOnline}
+                    onPress={handleHotReload}
+                  >
+                    {hotReloadLoading ? <RotateCw className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
+                    服务配置热重载
+                  </Button>
+                </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
-        {/* 环境摘要 (占 3 列，集成服务热重载与数据库备份) */}
-        <Section title="环境摘要与服务运维" description="当前单机沙盒的运行参数、数据快照与服务配置热载" className="lg:col-span-3">
-          <Card className="h-full p-5">
-            <Card.Content className="gap-0">
-              <DataList>
-                <DataRow label="运行模式" value="单机服务 / 多存档管理" />
-                <DataRow label="服务端版本" value={<span className="font-mono text-xs">{status?.version || '未读取'}</span>} />
-                <DataRow label="游戏服务端口" value={<span className="font-mono text-xs">{status?.network?.game_port || status?.game_port || '—'}</span>} />
-                <DataRow label="当前数据源" value={<span className="inline-block max-w-60 break-all text-right font-mono text-xs font-semibold text-success">{managedSave?.filename || '—'}</span>} />
-                <DataRow
-                  label="资源分发版本"
-                  value={
-                    <span className="font-mono text-xs font-semibold text-accent">
-                      {resVersionInfo ? `${resVersionInfo.version_name} (Build ${resVersionInfo.current_version})` : '未读取'}
-                    </span>
-                  }
-                />
-                <DataRow label="存档槽位" value={managedSave?.slot_id ?? '未登记'} />
-                <DataRow label="选区网关端口" value={managedSave?.port ?? '未登记'} />
-                <DataRow label="在线玩家" value={status?.online_users ?? '未读取'} />
-                {lastBackupInfo && (
+                <DataList>
+                  <DataRow label="运行模式" value="单机服务 / 多存档管理" />
+                  <DataRow label="服务端版本" value={<span className="font-mono text-xs">{status?.version || '未连接'}</span>} />
+                  <DataRow label="游戏服务端口" value={<span className="font-mono text-xs">{status?.network?.game_port || status?.game_port || '—'}</span>} />
                   <DataRow
-                    label="最近快照"
-                    value={<span className="font-mono text-xs text-success">{lastBackupInfo}</span>}
+                    label="当前数据源"
+                    value={
+                      <span className="inline-block max-w-60 break-all text-right font-mono text-xs font-semibold text-success">
+                        {managedSave?.filename || '—'}
+                      </span>
+                    }
                   />
-                )}
-              </DataList>
-            </Card.Content>
-            <Card.Footer className="flex flex-wrap gap-2 pt-3">
-              <Button
-                size="sm"
-                variant="secondary"
-                className="gap-1.5"
-                isDisabled={backupLoading}
-                onPress={handleBackupDb}
-              >
-                {backupLoading ? <RotateCw className="size-4 animate-spin" /> : <Database className="size-4" />}
-                备份数据库
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                className="gap-1.5"
-                isDisabled={hotReloadLoading}
-                onPress={handleHotReload}
-              >
-                {hotReloadLoading ? <RotateCw className="size-4 animate-spin" /> : <Zap className="size-4" />}
-                服务配置热重载
-              </Button>
-            </Card.Footer>
-          </Card>
-        </Section>
-
-        {/* 关于 (占 2 列) */}
-        <Section title="关于" description="构建与依赖信息" className="lg:col-span-2">
-          <Card className="h-full p-5">
-            <Card.Content className="gap-0">
-              <DataList>
-                <DataRow label="面板版本" value={<span className="font-mono">v2.0.0</span>} />
-                <DataRow label="UI 框架" value={<span className="font-mono">HeroUI v3.2.4</span>} />
-                <DataRow label="React" value={<span className="font-mono">19</span>} />
-                <DataRow label="Tailwind CSS" value={<span className="font-mono">v4</span>} />
-                <DataRow label="数据通道" value="CQRS 无锁只读 / WAL 事务原子持久化" />
-                <DataRow label="热载支持" value="公告/抽卡/商城/GM接口热刷新" />
-              </DataList>
-            </Card.Content>
+                  <DataRow
+                    label="资源分发版本"
+                    value={
+                      <span className="font-mono text-xs font-semibold text-accent">
+                        {resVersionInfo ? `${resVersionInfo.version_name} (Build ${resVersionInfo.current_version})` : '未读取'}
+                      </span>
+                    }
+                  />
+                </DataList>
+              </div>
+            </div>
           </Card>
         </Section>
       </div>
-
-      {/* 模型功勋册 */}
-      <Section
-        title="参与本项目构建的模型"
-        description="统计了本项目中所有参与设计、问题解决、思路讨论、数据搜集、素材整理的模型贡献者，并按照贡献大小进行排名。没有他们，项目可能根本不会存在。"
-      >
-        <ModelContributorsChart />
-      </Section>
-
-      {/* 20款 IDE 与关键工具网格 */}
-      <Section
-        title="参与本项目构建的 IDE 与工程环境"
-        description="记录了在项目逆向工程、协议分析、底层调试、引擎解构、原生应用构建及智能体结对编码中发挥核心作用的 20 款关键工具与工作台，排名不分先后。"
-      >
-        <IDEContributorsGrid />
-      </Section>
     </div>
   )
 }

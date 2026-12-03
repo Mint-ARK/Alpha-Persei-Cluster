@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { resolveMountedUid } from './mountedSave'
+import { useDesktopHost } from './desktopHost'
 import {
   checkAuthSession,
   loginAdmin as apiLoginAdmin,
@@ -56,9 +57,10 @@ interface ServerContextValue {
 const ServerContext = createContext<ServerContextValue | undefined>(undefined)
 
 export function ServerProvider({ children }: { children: ReactNode }) {
+  const { isDesktopHost, hostState } = useDesktopHost()
   const [saves, setSaves] = useState<SaveEntry[]>([])
   const [savePresets, setSavePresets] = useState<SaveCatalog['presets']>([])
-  const [saveCatalogLoading, setSaveCatalogLoading] = useState(true)
+  const [saveCatalogLoading, setSaveCatalogLoading] = useState(() => !isDesktopHost)
   const [saveCatalogError, setSaveCatalogError] = useState('')
   const [saveCatalogLoaded, setSaveCatalogLoaded] = useState(false)
   const catalogRequest = useRef(0)
@@ -67,12 +69,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
   const [resVersionInfo, setResVersionInfo] = useState<ResVersionData | null>(null)
   const [resVersionLoading, setResVersionLoading] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [isOnline, setIsOnline] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    }
-    return false
-  })
+  const [isOnline, setIsOnline] = useState(false)
   const [lastChecked, setLastChecked] = useState<Date | null>(null)
   const [activeUid, setActiveUidState] = useState<number>(() => getActiveUid())
 
@@ -226,11 +223,15 @@ export function ServerProvider({ children }: { children: ReactNode }) {
         const mountedUid = resolveMountedUid(res.data, localStorage.getItem('gm_active_uid'))
         if (mountedUid !== null) setActiveUid(mountedUid)
       } else {
+        setStatus(null)
         setIsOnline(false)
       }
       await refreshResVersion()
     } catch (e) {
-      setIsOnline(false)
+      if (requestedSave === getSelectedSave()) {
+        setStatus(null)
+        setIsOnline(false)
+      }
     } finally {
       setLoading(false)
       setLastChecked(new Date())
@@ -238,6 +239,17 @@ export function ServerProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    if (isDesktopHost && (!hostState?.serverRunning || !hostState?.httpReady)) {
+      setSaveCatalogLoading(Boolean(hostState?.serverRunning && !hostState?.httpReady))
+      setSaveCatalogError('')
+      if (!hostState?.serverRunning) {
+        setIsOnline(false)
+        setStatus(null)
+        setSaveCatalogLoaded(false)
+      }
+      setAuthLoading(false)
+      return
+    }
     checkAuth().then((session) => {
       if (!session.enabled || session.authenticated) {
         void refreshSaves().catch(() => undefined)
@@ -250,9 +262,27 @@ export function ServerProvider({ children }: { children: ReactNode }) {
       }
     }, 15000)
     return () => clearInterval(timer)
-  }, [authEnabled, isAuthenticated])
+  }, [authEnabled, isAuthenticated, isDesktopHost, hostState?.serverRunning, hostState?.httpReady])
 
-  useEffect(() => { if (selectedSave) void refreshStatus() }, [selectedSave])
+  useEffect(() => {
+    if (!isDesktopHost) return
+    const onHttpReady = () => {
+      checkAuth().then((session) => {
+        if (!session.enabled || session.authenticated) {
+          void refreshSaves().catch(() => undefined)
+          void refreshStatus()
+        }
+      })
+    }
+    window.addEventListener('desktop-server-http-ready', onHttpReady)
+    return () => window.removeEventListener('desktop-server-http-ready', onHttpReady)
+  }, [isDesktopHost])
+
+  const canRefreshSelectedSave = !authLoading && (!authEnabled || isAuthenticated) &&
+    (!isDesktopHost || Boolean(hostState?.serverRunning && hostState?.httpReady))
+  useEffect(() => {
+    if (selectedSave && canRefreshSelectedSave) void refreshStatus()
+  }, [selectedSave, canRefreshSelectedSave])
 
   useEffect(() => {
     const reconnect = () => {

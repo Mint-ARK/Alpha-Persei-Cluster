@@ -1,7 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import {
-  AlertCircle,
-  Check,
   Eye,
   Inbox,
   Mail as MailIcon,
@@ -31,6 +29,7 @@ import {
 import { PageHeader, Section } from '../components/kit'
 import { ItemSlot } from '../components/ItemSlot'
 import { useServer } from '../lib/serverContext'
+import { toast } from '../lib/toast'
 import {
   fetchMailHistory,
   sendGMMail,
@@ -78,6 +77,7 @@ function saveDraft(draft: MailDraftAttachment[]) {
   if (typeof window === 'undefined') return
   try {
     localStorage.setItem(STORAGE_KEY_MAIL_DRAFT, JSON.stringify(draft))
+    window.dispatchEvent(new Event('mail-badge-updated'))
   } catch (e) {
     console.error('保存附件草稿失败:', e)
   }
@@ -146,9 +146,11 @@ export default function MailPanel() {
   // 4. 提交与历史状态
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(false)
-  const [historyTab, setHistoryTab] = useState<'audit' | 'inbox'>('audit')
+  const [historyTab, setHistoryTab] = useState<'audit' | 'inbox' | 'legacy'>('audit')
   const [gmHistory, setGmHistory] = useState<GMMailRecord[]>([])
+  const [legacyHistory, setLegacyHistory] = useState<GMMailRecord[]>([])
   const [dbMails, setDbMails] = useState<DBMailRecord[]>([])
+  const auditRows = historyTab === 'legacy' ? legacyHistory : gmHistory
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(() => {
     if (typeof window === 'undefined') return false
     return (
@@ -220,7 +222,6 @@ export default function MailPanel() {
     })
     setIsDetailModalOpen(true)
   }
-  const [toast, setToast] = useState<{ show: boolean; msg: string; tone: 'success' | 'danger' } | null>(null)
 
   // 监听窗口聚焦与草稿同步事件，跨面板无缝同步草稿
   useEffect(() => {
@@ -244,6 +245,7 @@ export default function MailPanel() {
       const res = await fetchMailHistory(activeUid)
       if (res.code === 0 && res.data) {
         setGmHistory(res.data.history || [])
+        setLegacyHistory(res.data.legacy_history || [])
         setDbMails(res.data.db_mails || [])
       }
     } catch (e) {
@@ -387,13 +389,11 @@ export default function MailPanel() {
 
     if (isDisplayOnlyItem(target.id, catalogMap.get(target.id)?.type, target.name)) {
       const isFilm = isTrialSkinFilm(target.id, target.name)
-      setToast({
-        show: true,
-        msg: isFilm
+      toast.danger(
+        isFilm
           ? `物品「${target.name}」(ID: ${target.id}) 属于限时试衣底片，未实现对应协议，仅供图鉴展示，禁止通过邮件发送！`
           : `物品「${target.name}」(ID: ${target.id}) 仅供图鉴展示，无法通过邮件发送！`,
-        tone: 'danger',
-      })
+      )
       return
     }
 
@@ -503,18 +503,15 @@ export default function MailPanel() {
     const forbidden = checkedAttachments.find((a) => isDisplayOnlyItem(a.id, catalogMap.get(a.id)?.type, a.name))
     if (forbidden) {
       const isFilm = isTrialSkinFilm(forbidden.id, forbidden.name)
-      setToast({
-        show: true,
-        msg: isFilm
+      toast.danger(
+        isFilm
           ? `待发附件包含限时试衣底片「${forbidden.name}」(ID: ${forbidden.id})，系统禁止通过邮件发送！`
           : `待发附件包含仅供图鉴展示的「${forbidden.name}」(ID: ${forbidden.id})，无法通过邮件发送！`,
-        tone: 'danger',
-      })
+      )
       return
     }
 
     setIsSubmitting(true)
-    setToast(null)
 
     try {
       const payload = {
@@ -533,28 +530,18 @@ export default function MailPanel() {
       if (res.code === 0) {
         const pushed = res.data?.pushed
         const pushNotice = pushed ? ' (已即时推送到在线客户端，红点已点亮)' : ''
-        setToast({
-          show: true,
-          msg: `邮件已成功投递至 UID ${activeUid}（发送 ${totalCheckedTypes} 项附件）${pushNotice}，已在审计日志中登记！`,
-          tone: 'success',
-        })
+        toast.success(
+          `邮件已成功投递至 UID ${activeUid}（发送 ${totalCheckedTypes} 项附件）${pushNotice}，已在审计日志中登记！`,
+        )
         // 仅移除已勾选发送的附件，保留未勾选的项
         const remaining = attachments.filter((a) => a.selected === false)
         updateAttachments(remaining)
         loadHistory()
       } else {
-        setToast({
-          show: true,
-          msg: res.msg || '投递失败，请检查服务端日志',
-          tone: 'danger',
-        })
+        toast.danger(res.msg || '投递失败，请检查服务端日志')
       }
     } catch (err: any) {
-      setToast({
-        show: true,
-        msg: err.message || '网络请求异常，未能送达',
-        tone: 'danger',
-      })
+      toast.danger(err.message || '网络请求异常，未能送达')
     } finally {
       setIsSubmitting(false)
     }
@@ -578,31 +565,6 @@ export default function MailPanel() {
           </Button>
         }
       />
-
-      {/* 提示通知条 */}
-      {toast && toast.show && (
-        <div
-          className={cn(
-            'flex items-center justify-between rounded-xl px-4 py-3 text-sm font-medium transition-all shadow-sm',
-            toast.tone === 'success'
-              ? 'bg-success/15 border border-success/30 text-success'
-              : 'bg-danger/15 border border-danger/30 text-danger',
-          )}
-        >
-          <div className="flex items-center gap-2">
-            {toast.tone === 'success' ? <Check className="size-4 shrink-0" /> : <AlertCircle className="size-4 shrink-0" />}
-            <span>{toast.msg}</span>
-          </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-6 px-2 text-xs cursor-pointer"
-            onClick={() => setToast(null)}
-          >
-            关闭
-          </Button>
-        </div>
-      )}
 
       {/* 主工作区分割网格：两列顶部自然对齐 */}
       <div className="grid gap-6 lg:grid-cols-12 items-start">
@@ -986,7 +948,7 @@ export default function MailPanel() {
       {/* 底部：发送历史记录窗口（原生高可靠表格结构，杜绝白屏崩溃） */}
       <Section
         title="邮件记录与收件箱状态"
-        description="专有审计日志持久化于 v5_server/data/gm_mail_history.json，游戏信箱反映客户端真实状态"
+        description="派发历史和游戏收件箱均对应当前存档。旧版记录仅按 UID 查阅。"
         actions={
           <div className="flex items-center gap-2">
             <div className="flex rounded-lg bg-surface-secondary p-0.5 text-xs">
@@ -1000,7 +962,7 @@ export default function MailPanel() {
                     : 'text-muted hover:text-foreground',
                 )}
               >
-                GM 派发审计日志 ({gmHistory.length})
+                派发历史 ({gmHistory.length})
               </button>
               <button
                 type="button"
@@ -1014,6 +976,20 @@ export default function MailPanel() {
               >
                 游戏收件箱 ({dbMails.length})
               </button>
+              {legacyHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHistoryTab('legacy')}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
+                    historyTab === 'legacy'
+                      ? 'bg-surface font-semibold text-foreground shadow-xs'
+                      : 'text-muted hover:text-foreground',
+                  )}
+                >
+                  旧版全局记录 ({legacyHistory.length})
+                </button>
+              )}
             </div>
 
             <Button
@@ -1045,15 +1021,15 @@ export default function MailPanel() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-separator/40">
-                  {historyTab === 'audit' ? (
-                    gmHistory.length === 0 ? (
+                  {historyTab !== 'inbox' ? (
+                    auditRows.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="text-center text-muted py-12">
-                          暂无 GM 邮件派发审计记录
+                          暂无邮件派发记录
                         </td>
                       </tr>
                     ) : (
-                      gmHistory.map((row) => (
+                      auditRows.map((row) => (
                         <tr
                           key={`gm-${row.id || row.mail_id}`}
                           onClick={() => openAuditDetail(row)}
@@ -1079,7 +1055,7 @@ export default function MailPanel() {
                                   return (
                                     <Chip key={idx} size="sm" variant="soft" color="default" className="text-[10px]">
                                       <Chip.Label>
-                                        {info ? itemName(info) : `ID ${att.id}`} ×{att.number?.toLocaleString('en-US') ?? 0}
+                                        {info ? itemName(info) : att.name || `ID ${att.id}`} ×{att.number?.toLocaleString('en-US') ?? 0}
                                       </Chip.Label>
                                     </Chip>
                                   )

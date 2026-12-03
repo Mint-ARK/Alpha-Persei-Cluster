@@ -92,8 +92,9 @@ class PackageContractTests(unittest.TestCase):
                 if name != drop:
                     archive.writestr(prefix + name, (replace or {}).get(name, file.read_bytes()))
             if prefix:
-                archive.writestr("LocalServer.exe", b"fixture-shell")
-                archive.writestr("runtime/python/python.exe", b"fixture-python")
+                for name in pc.PORTABLE_FILES:
+                    if name != drop:
+                        archive.writestr(name, (replace or {}).get(name, b"fixture-portable"))
         return path
 
     def test_vendored_catalog_fallback_and_path_boundary(self):
@@ -207,6 +208,41 @@ class PackageContractTests(unittest.TestCase):
         pc.validate_archive(self.archive(target, prefix="v5_server/"), inventory, "v5_server")
         pc.validate_inventory(target, inventory)
 
+    def test_web_build_supersedes_stale_static_bundle_and_rejects_missing_file(self):
+        static = self.source / "static_web"
+        static.mkdir()
+        (static / "app.js").write_bytes(b"stale")
+        self.contract["source_trees"].append({"source": "v5_server/static_web", "target": "static_web",
+                                              "recursive": True, "patterns": ["*"]})
+        web = self.root / "web"
+        web.mkdir()
+        for name in pc.WEB_RELEASE_FILES:
+            (web / name).write_bytes(b"fresh")
+        (web / "chunks").mkdir()
+        (web / "chunks/async.js").write_bytes(b"imported")
+        self.contract["required_files"].extend(f"static_web/{name}" for name in pc.WEB_RELEASE_FILES)
+        plan = pc.collect_runtime_assets(self.root, self.contract, web_build=web)
+        self.assertEqual(plan["static_web/app.js"].source.read_bytes(), b"fresh")
+        self.assertEqual(plan["static_web/chunks/async.js"].source.read_bytes(), b"imported")
+        (web / "app.js").rename(web / "app.before")
+        with self.assertRaisesRegex(pc.PackageContractError, r"app\.js"):
+            pc.collect_runtime_assets(self.root, self.contract, web_build=web)
+
+    def test_portable_archive_rejects_missing_or_changed_shell_resources(self):
+        target, _, inventory = self.stage()
+        shell = self.root / "portable-files"
+        for name in pc.PORTABLE_FILES:
+            path = shell / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture-portable")
+        files = pc.collect_portable_files(shell)
+        pc.validate_archive(self.archive(target, prefix="v5_server/"), inventory, "v5_server", portable_files=files)
+        with self.assertRaisesRegex(pc.PackageContractError, r"MainPage\.xbf"):
+            pc.validate_archive(self.archive(target, prefix="v5_server/", drop="MainPage.xbf"), inventory, "v5_server")
+        with self.assertRaisesRegex(pc.PackageContractError, r"Assets/WebUI/app\.css"):
+            path = self.archive(target, prefix="v5_server/", replace={"Assets/WebUI/app.css": b"old"})
+            pc.validate_archive(path, inventory, "v5_server", portable_files=files)
+
     def test_crc_valid_archive_missing_or_changed_config_is_rejected(self):
         target, _, inventory = self.stage()
         missing = self.archive(target, drop="lua_proto_messages.json")
@@ -240,6 +276,8 @@ class PackageContractTests(unittest.TestCase):
     def test_both_entrypoints_preflight_before_database_or_publication(self):
         for builder, entry in ((backend, backend.build_release_package), (full, full.main)):
             with self.subTest(builder=builder.__name__), ExitStack() as stack:
+                stack.enter_context(patch.object(builder, "DIST_DIR", self.root / builder.__name__))
+                stack.enter_context(patch.object(builder, "build_release_web", return_value=self.root / "web"))
                 stack.enter_context(patch.object(builder, "collect_runtime_assets", side_effect=pc.PackageContractError("missing")))
                 vacuum = stack.enter_context(patch.object(builder, "vacuum_database"))
                 publish = stack.enter_context(patch.object(builder, "publish_package_to_debug_output"))
@@ -254,6 +292,7 @@ class PackageContractTests(unittest.TestCase):
             stack.enter_context(patch.object(backend, "V5_SERVER", self.source))
             stack.enter_context(patch.object(backend, "DIST_DIR", self.root / "build"))
             stack.enter_context(patch.object(backend, "TEMP_STAGE", self.root / "build/stage"))
+            stack.enter_context(patch.object(backend, "build_release_web", return_value=self.root / "web"))
             stack.enter_context(patch.object(backend, "collect_runtime_assets", return_value=self.plan()))
             stack.enter_context(patch.object(backend, "vacuum_database", side_effect=shutil.copy2))
             stack.enter_context(patch.object(pc, "probe_runtime", return_value={"fixture": True}))

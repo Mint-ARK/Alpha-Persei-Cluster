@@ -20,7 +20,9 @@
     <Product>Local Server</Product>
     <AssemblyTitle>Local Server</AssemblyTitle>
     <Description>Local Server Runtime Supervisor</Description>
-    <DefaultItemExcludes>$(DefaultItemExcludes);archive\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);archive\**;Assets\WebUI\**</DefaultItemExcludes>
+    <DesktopWebUIRoot>$(MSBuildProjectDirectory)\..\v5_server\web_src</DesktopWebUIRoot>
+    <DesktopWebUIAssets Condition="'$(DesktopWebUIAssets)' == ''">Assets\WebUI</DesktopWebUIAssets>
   </PropertyGroup>
 
   <ItemGroup>
@@ -54,7 +56,23 @@
     <Content Include="Assets\Wide310x150Logo.scale-200.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="$(DesktopWebUIAssets)\index.html" Link="Assets\WebUI\index.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(DesktopWebUIAssets)\app.js" Link="Assets\WebUI\app.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(DesktopWebUIAssets)\app.css" Link="Assets\WebUI\app.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <ItemGroup Condition="'$(UsePrebuiltDesktopWebUI)' == 'true'">
+    <Content Include="$(DesktopWebUIAssets)\**\*"
+             Exclude="$(DesktopWebUIAssets)\index.html;$(DesktopWebUIAssets)\app.js;$(DesktopWebUIAssets)\app.css;$(DesktopWebUIAssets)\gm_console.html;$(DesktopWebUIAssets)\control-panel.html;$(DesktopWebUIAssets)\agreement.html"
+             Link="Assets\WebUI\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="BuildDesktopWebUI" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and '$(UsePrebuiltDesktopWebUI)' != 'true'">
+    <Exec WorkingDirectory="$(DesktopWebUIRoot)" Command="npm.cmd ci --no-audit --no-fund"
+          Condition="!Exists('$(DesktopWebUIRoot)\node_modules\.bin\vite.cmd')" />
+    <Exec WorkingDirectory="$(DesktopWebUIRoot)" Command="npm.cmd run build:desktop" />
+  </Target>
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
@@ -99,6 +117,15 @@
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
+
+  <!-- WinUI emits these resources into the build directory but omits them from dotnet publish. -->
+  <Target Name="IncludeCompiledXamlInPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(TargetDir)App.xbf" RelativePath="App.xbf" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(TargetDir)MainPage.xbf" RelativePath="MainPage.xbf" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(TargetDir)MainWindow.xbf" RelativePath="MainWindow.xbf" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <!-- 剔除 WindowsAppSDK 2.5.1 强制捆绑的 AI / ML / DirectML / ONNX 冗余组件 (立省 42MB) -->
   <Target Name="RemoveUnusedWindowsAppSDKComponents" AfterTargets="ComputeFilesToPublish">

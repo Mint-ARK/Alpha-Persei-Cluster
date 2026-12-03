@@ -248,25 +248,33 @@ class OsirisTests(MemoryTests):
 
     def test_native_60201_login_owner_is_preserved_and_scoped_row_replaced(self):
         import login
-        captured=codec.encode('sc_60201',dict(activity_id=osi.ACTIVITY,point=18,reward_list=[32380101]))
-        other=codec.encode('sc_60201',dict(activity_id=3639701,point=100))
-        rows=[(1,60201,generator.build_frame(60201,p)[:11],p,0,None) for p in [captured,other,captured]]
-        rebuilt=login.osiris_point_frame(rows,generator)
-        self.assertEqual(len(rebuilt),2);self.assertEqual(rebuilt[0][3],other)
-        self.assertEqual(json.loads(rebuilt[1][5]),dict(activity_id=osi.ACTIVITY))
-        self.assertEqual(osi.point_payload(self.db,UID),dict(activity_id=osi.ACTIVITY,point=0,reward_list=[]))
+        captured = codec.encode('sc_60201', dict(activity_id=osi.ACTIVITY, point=18, reward_list=[32380101]))
+        ash = codec.encode('sc_60201', dict(activity_id=3639701, point=100))
+        other = codec.encode('sc_60201', dict(activity_id=322921, point=52))
+        empty = codec.encode('sc_60201', dict(activity_id=0, point=0))
+        rows = [(i, 60201, generator.build_frame(60201, p)[:11], p, 0, None)
+                for i, p in enumerate((captured, other, ash, captured, empty))]
+        rebuilt = login.place_resident_point_frames(rows, self.db, UID, lambda _: True)
+        self.assertEqual(len(rebuilt), 3)
+        self.assertEqual(rebuilt[1], rows[1])
+        self.assertEqual(codec.decode(rebuilt[0].encoded, 'sc_60201'), dict(activity_id=osi.ACTIVITY, point=0))
+        self.assertEqual(codec.decode(rebuilt[2].encoded, 'sc_60201'), dict(activity_id=3639701, point=0))
 
     def test_60201_owner_frame_is_generated_in_actual_login(self):
         import login,struct,sys
         from types import SimpleNamespace
         class Policy:
             def __init__(self,*a):pass
-            def allows(self,cmd):return cmd in (68171,60201)
+            def allows(self,cmd):return cmd in (68171,60201,10201)
             def report(self,log):pass
             def allows_empty_default(self,*a):return True
         captured=codec.encode('sc_60201',dict(activity_id=osi.ACTIVITY,point=18,reward_list=[32380101]))
         self.db.execute('INSERT INTO login_push(seq,cmd,header,payload,dynamic) VALUES(1,60201,?,?,0)',
                         (generator.build_frame(60201,captured)[:11],captured))
+        from schema_default import build
+        completion = build('sc_10201')
+        self.db.execute('INSERT INTO login_push(seq,cmd,header,payload,dynamic) VALUES(2,10201,?,?,0)',
+                        (generator.build_frame(10201,completion)[:11],completion))
         raw=[]
         stubs={
             'new_player_login_policy':SimpleNamespace(LoginPolicy=Policy),

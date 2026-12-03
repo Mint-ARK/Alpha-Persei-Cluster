@@ -135,6 +135,26 @@ class LoginTests(MemoryTests):
         self.assertEqual(self.stored(), before)
         self.assertEqual(self.op(89126)[0]['result'], 0)
 
+    def test_pilot_places_saved_replay_before_settlement_state(self):
+        from login_plan_providers import build_autochess_frames
+        from login_planner import PILOT_SLOTS, LoginContext, assemble_login_plan
+
+        original = self.battle()
+        before = self.stored()
+        suppressed = frozenset(key.cmd for key in PILOT_SLOTS if key.cmd not in recovery.OWNED_COMMANDS)
+        context = LoginContext(self.db, UID, '229', 0, suppressed - {23009})
+        frames = tuple(build_autochess_frames(context))
+        plan = assemble_login_plan(context, reversed(frames), preview=True)
+        packets = [(frame.key.cmd, codec.decode(frame.payload, f'sc_{frame.key.cmd}'))
+                   for frame in plan.frames]
+        self.assertEqual([cmd for cmd, _ in packets], [89201, 89101, 89109, 89125])
+        self.assertEqual(dict(packets)[89109], original)
+        self.assertEqual(dict(packets)[89125], dict(game_type=0, state=3))
+        denied = LoginContext(self.db, UID, '229', 0, context.suppressed | {89109})
+        with self.assertRaisesRegex(RuntimeError, 'requires sc_89109'):
+            tuple(build_autochess_frames(denied))
+        self.assertEqual(self.stored(), before)
+
     def test_terminal_win_and_loss_restore_real_outcome(self):
         for win, state in ((True, 4), (False, 5)):
             with self.subTest(win=win):

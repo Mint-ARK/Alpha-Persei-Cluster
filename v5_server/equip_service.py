@@ -58,6 +58,10 @@ EXP_TIERS = [
 BASE_EXP_STAR = [0, 20, 50, 100, 150, 1250, 800, 800]
 
 EQUIP_STRENGTHEN_GOLD_RATIO = 1
+ENCHANT_REFRESH_COSTS = {tier: ((2, 500), (module, 1)) for tier, module in {1: 40601, 2: 40602, 3: 40603}.items()}
+ENCHANT_LOCKED_COST = ((2, 2500), (40603, 5))
+ENCHANT_DIRECTIONAL_COST = ((40604, 1),)
+RACE_REFRESH_COST = ((2, 1000), (40701, 1))
 
 # RaceEffectCfg.all，与重构池一致；0表示没有待确认预览。
 RECONSTRUCT_RACES = (1, 2, 3, 4, 5, 9)
@@ -816,17 +820,11 @@ class EquipService:
         from inventory_service import InventoryService
         inv = InventoryService.get_instance(db=db)
         is_locked = lock_type in (1, 2)
-        if is_locked:
-            inv.deduct_item(ctx, uid, 2, 2500, db=db)
-            inv.deduct_item(ctx, uid, 40603, 5, db=db)
-            if hasattr(ctx, "touched_items"):
-                ctx.touched_items.update({2, 40603})
-        else:
-            module = {1: 40601, 2: 40602, 3: 40603}.get(tier, 40601)
-            inv.deduct_item(ctx, uid, 2, 500, db=db)
-            inv.deduct_item(ctx, uid, module, 1, db=db)
-            if hasattr(ctx, "touched_items"):
-                ctx.touched_items.update({2, module})
+        costs = ENCHANT_LOCKED_COST if is_locked else ENCHANT_REFRESH_COSTS.get(tier, ENCHANT_REFRESH_COSTS[1])
+        for item_id, count in costs:
+            inv.deduct_item(ctx, uid, item_id, count, db=db)
+        if hasattr(ctx, "touched_items"):
+            ctx.touched_items.update(item_id for item_id, _ in costs)
 
         pool = db.query("SELECT skill_id, lvmax FROM equip_skill_cfg WHERE skill_type=0")
         if not pool:
@@ -928,7 +926,8 @@ class EquipService:
 
         from inventory_service import InventoryService
         inv = InventoryService.get_instance(db=db)
-        inv.deduct_item(ctx, uid, 40604, 1, db=db)
+        for item_id, count in ENCHANT_DIRECTIONAL_COST:
+            inv.deduct_item(ctx, uid, item_id, count, db=db)
         if hasattr(ctx, "touched_items"):
             ctx.touched_items.add(40604)
 
@@ -959,8 +958,8 @@ class EquipService:
 
         from inventory_service import InventoryService
         inv = InventoryService.get_instance(db=db)
-        inv.deduct_item(ctx, uid, 2, 1000, db=db)
-        inv.deduct_item(ctx, uid, 40701, 1, db=db)
+        for item_id, count in RACE_REFRESH_COST:
+            inv.deduct_item(ctx, uid, item_id, count, db=db)
         if hasattr(ctx, "touched_items"):
             ctx.touched_items.update([2, 40701])
 

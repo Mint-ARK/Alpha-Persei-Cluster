@@ -1,4 +1,5 @@
 """Persist validated Web launch overrides and request an owned process restart."""
+from contextlib import contextmanager
 import json
 import os
 import signal
@@ -110,6 +111,18 @@ def _overrides():
     return {key: values[key] for key in FIELDS if key in values}
 
 
+@contextmanager
+def guard_save_rename(path):
+    """Keep the next launch target valid while a save filename changes."""
+    with _lock:
+        if _pending:
+            raise ValueError('服务正在重启，请稍后再重命名')
+        configured = _overrides().get('db_path', _current.get('db_path'))
+        if configured and (ROOT / configured).resolve() == path:
+            raise ValueError('此存档已设为下次启动的默认存档，请先更改启动配置')
+        yield
+
+
 def values_from_args(args):
     return dict(
         **{key: getattr(args, key) for key in PORTS},
@@ -194,6 +207,12 @@ def _validate(changes, merged, replays):
         value = merged[key]
         if not isinstance(value, str) or len(value) > 4096 or any(ord(ch) < 32 for ch in value):
             raise ValueError(f'{key} 格式无效')
+    client_dir = merged['client_assets_dir'].strip()
+    if 'client_assets_dir' in changes and os.name == 'nt' and client_dir:
+        from res_version_manager import detect_client_resource_version
+        info = detect_client_resource_version(client_dir, installed_only=True, remember=False)
+        if not info['detected']:
+            raise ValueError(info['detail'])
     if merged['host_ip']:
         IPv4Address(merged['host_ip'])
     IPv4Address(merged['web_bind'])

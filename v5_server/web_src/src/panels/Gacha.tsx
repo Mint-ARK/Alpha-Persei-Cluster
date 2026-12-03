@@ -19,9 +19,12 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Chip,
   Input,
+  Label,
   ListBox,
+  NumberField,
   SearchField,
   Select,
   Slider,
@@ -29,6 +32,7 @@ import {
 } from '@heroui/react'
 import { IconBadge, PageHeader, PlainSwitch, Section } from '../components/kit'
 import { useServer } from '../lib/serverContext'
+import { toast } from '../lib/toast'
 import {
   fetchGachaPools,
   fetchGachaModel,
@@ -207,90 +211,183 @@ function DrawModelPanel({ isOnline, onApplied }: {
         onApplied(data)
         setFailed(false)
         setMessage(msg || '已保存')
+        toast.success(msg || '抽卡模型配置已保存')
       }
     } catch (error) {
+      const errMsg = error instanceof Error ? error.message : '保存失败'
       setFailed(true)
-      setMessage(error instanceof Error ? error.message : '保存失败')
+      setMessage(errMsg)
+      toast.danger(errMsg)
     } finally {
       setBusy(false)
     }
   }
 
-  const numberInput = (field: 'legacy_base' | 'main_base' | 'main_target' | 'main_margin' |
-    'feedback_strength' | 'feedback_bias', label: string, min: number, max: number, step: number) => (
-    <label className="flex flex-col gap-1 text-sm">
-      <span>{label}</span>
-      <input type="number" min={min} max={max} step={step} required
-        className="rounded-xl border border-separator bg-surface px-3 py-2"
-        value={draft && Number.isFinite(draft[field]) ? draft[field] : ''}
-        onChange={(event) => {
-          const value = event.currentTarget.valueAsNumber
-          setDraft((prev) => prev && { ...prev, [field]: value })
-        }}
-      />
-    </label>
+  const numberField = (
+    field: 'legacy_base' | 'main_base' | 'main_target' | 'main_margin' | 'feedback_strength' | 'feedback_bias',
+    label: string,
+    min: number,
+    max: number,
+    step: number,
+    maxDecimals = 3,
+  ) => (
+    <NumberField
+      fullWidth
+      value={draft && Number.isFinite(draft[field]) ? draft[field] : 0}
+      minValue={min}
+      maxValue={max}
+      step={step}
+      isDisabled={busy}
+      formatOptions={{ minimumFractionDigits: 0, maximumFractionDigits: maxDecimals, useGrouping: false }}
+      onChange={(value) => {
+        if (!Number.isFinite(value)) return
+        setDraft((prev) => prev && { ...prev, [field]: value })
+      }}
+    >
+      <Label>{label}</Label>
+      <NumberField.Group>
+        <NumberField.DecrementButton />
+        <NumberField.Input className="font-mono" />
+        <NumberField.IncrementButton />
+      </NumberField.Group>
+    </NumberField>
   )
 
+  const isDirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(applied)
+
   return (
-    <Section title="抽卡模型" description="设置应用于当前存档，从下一笔抽卡生效。">
-      <Card className="p-4">
+    <Section
+      title="抽卡模型"
+      description="设置应用于当前存档，从下一笔抽卡生效。"
+      actions={
+        applied && (
+          <Chip size="sm" variant="soft" color="accent">
+            <Chip.Label>当前生效 · {MODEL_LABELS[applied.mode]}</Chip.Label>
+          </Chip>
+        )
+      }
+    >
+      <Card className="p-5 border border-separator/60">
         {draft && isOnline ? (
           <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void save() }}>
-            <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="flex flex-col gap-1 text-sm">
-                <span>模型</span>
-                <select className="rounded-xl border border-separator bg-surface px-3 py-2"
-                  value={draft.mode} onChange={(event) => {
-                    const mode = Number(event.currentTarget.value) as GachaModelSettings['mode']
-                    setDraft({ ...draft, mode })
-                  }}>
-                  {MODEL_LABELS.map((label, index) => <option key={label} value={index}>{label}</option>)}
-                </select>
-              </label>
-              {draft.mode < 2 ? numberInput('legacy_base', '0／1 号基础出金率 (%)', 0, 100, 0.01) : (
+            <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Select
+                fullWidth
+                aria-label="抽卡模型选择"
+                selectedKey={String(draft.mode)}
+                isDisabled={busy}
+                onSelectionChange={(key) => {
+                  if (key === null) return
+                  const mode = Number(key) as GachaModelSettings['mode']
+                  setDraft({ ...draft, mode })
+                }}
+              >
+                <Label>抽卡模型</Label>
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {MODEL_LABELS.map((label, index) => (
+                      <ListBox.Item key={String(index)} id={String(index)} textValue={label}>
+                        {label}
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+
+              {draft.mode < 2 ? (
+                numberField('legacy_base', '0／1 号基础出金率 (%)', 0, 100, 0.01, 2)
+              ) : (
                 <>
-                  {numberInput('main_base', '主表基础出金率 (%)', 0, 100, 0.01)}
-                  {numberInput('main_target', '主表综合目标 (%)', 0, 100, 0.001)}
-                  {numberInput('main_margin', '主表补正 (百分点)', 0, 100, 0.001)}
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={draft.anchor_legacy}
-                      onChange={(event) => setDraft({ ...draft, anchor_legacy: event.currentTarget.checked })} />
-                    90 池出金即 UP
-                  </label>
+                  {numberField('main_base', '主表基础出金率 (%)', 0, 100, 0.01, 2)}
+                  {numberField('main_target', '主表综合目标 (%)', 0, 100, 0.001, 3)}
+                  {numberField('main_margin', '主表补正 (百分点)', 0, 100, 0.001, 3)}
                 </>
               )}
+
+              {draft.mode >= 2 && (
+                <div className="flex h-10 items-center rounded-xl border border-separator/60 bg-surface-secondary/40 px-3">
+                  <Checkbox
+                    isSelected={draft.anchor_legacy}
+                    isDisabled={busy}
+                    onChange={(checked) => setDraft({ ...draft, anchor_legacy: checked })}
+                  >
+                    <Checkbox.Content>
+                      <Checkbox.Control>
+                        <Checkbox.Indicator />
+                      </Checkbox.Control>
+                      <Label className="text-xs font-medium cursor-pointer">90 池出金即 UP</Label>
+                    </Checkbox.Content>
+                  </Checkbox>
+                </div>
+              )}
+
               {draft.mode === 3 && (
                 <>
-                  {numberInput('feedback_strength', '反馈强度', 0, 1, 0.01)}
-                  {numberInput('feedback_bias', '手动偏置 (百分点)', -100, 100, 0.01)}
+                  {numberField('feedback_strength', '反馈强度', 0, 1, 0.01, 2)}
+                  {numberField('feedback_bias', '手动偏置 (百分点)', -100, 100, 0.01, 2)}
                 </>
               )}
-            </fieldset>
+            </div>
+
             {usesMainTable && (
-              <p role="status" className={cn('text-xs text-muted', range && !fits && 'text-danger')}>
+              <p role="status" className={cn('text-xs leading-relaxed text-muted', range && !fits && 'text-danger')}>
                 综合目标与补正相加后，须落在 70 池与当前 90 池规则的共同可达范围。
                 {range && range.minimum < 100 && range.minimum <= range.maximum && (
-                  <>当前范围约 <strong>{range.minimum.toFixed(4)}%～{range.maximum.toFixed(4)}%</strong>。
-                    {Number.isFinite(fittedTarget) && <> 拟合值 {fittedTarget.toFixed(3)}%。</>}
-                    {!fits && ' 请调整输入至可达范围。'}</>
+                  <>
+                    {' '}当前范围约 <strong className="font-mono">{range.minimum.toFixed(4)}%～{range.maximum.toFixed(4)}%</strong>。
+                    {Number.isFinite(fittedTarget) && <> 拟合值 <span className="font-mono">{fittedTarget.toFixed(3)}%</span>。</>}
+                    {!fits && ' 请调整输入至可达范围。'}
+                  </>
                 )}
                 {range && (range.minimum >= 100 || range.minimum > range.maximum) && ' 当前基础率下没有可用的综合目标，请调低基础率。'}
                 {!range && currentRange && ' 暂时无法读取范围，保存时由服务端校验。'}
               </p>
             )}
             {draft.mode === 3 && (
-              <p className="text-xs text-muted">默认配置用离线校准参数，目标为 2.40%。自定义主表时，反馈直接叠加在新表上，实际出率会变化。偏置 +100 时每抽出金。</p>
+              <p className="text-xs leading-relaxed text-muted">
+                默认配置用离线校准参数，目标为 2.40%。自定义主表时，反馈直接叠加在新表上，实际出率会变化；偏置 +100 时每抽出金。
+              </p>
             )}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" size="sm" isDisabled={busy || JSON.stringify(draft) === JSON.stringify(applied)}>
-                {busy ? '保存中' : '应用并保存'}
-              </Button>
-              {applied && <span className="text-xs text-muted">当前生效 {MODEL_LABELS[applied.mode]}</span>}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator/70 pt-3">
+              <div className="flex items-center gap-2">
+                {isDirty && (
+                  <Chip size="sm" variant="soft" color="warning">
+                    <Chip.Label>有未保存调整</Chip.Label>
+                  </Chip>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {isDirty && applied && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    isDisabled={busy}
+                    onPress={() => setDraft(applied)}
+                  >
+                    还原
+                  </Button>
+                )}
+                <Button type="submit" size="sm" variant="primary" isDisabled={busy || !isDirty}>
+                  {busy ? '保存中…' : '应用并保存'}
+                </Button>
+              </div>
             </div>
           </form>
-        ) : isOnline && !message ? <p className="text-sm text-muted">正在读取模型配置…</p> :
-          !isOnline ? <p className="text-sm text-muted">连接服务后可调整抽卡模型。</p> : null}
-        {message && <p role={failed ? 'alert' : 'status'} className={cn('mt-2 text-sm', failed && 'text-danger')}>{message}</p>}
+        ) : isOnline && !message ? (
+          <p className="text-sm text-muted">正在读取模型配置…</p>
+        ) : !isOnline ? (
+          <p className="text-sm text-muted">连接服务后可调整抽卡模型。</p>
+        ) : null}
+        {message && (
+          <p role={failed ? 'alert' : 'status'} className={cn('mt-3 text-xs', failed ? 'text-danger' : 'text-success')}>
+            {message}
+          </p>
+        )}
       </Card>
     </Section>
   )
@@ -357,7 +454,6 @@ export default function GachaPanel() {
   const [loading, setLoading] = useState(false)
   const [presetLoading, setPresetLoading] = useState(false)
   const [operatingPid, setOperatingPid] = useState<number | null>(null)
-  const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null)
 
   // 四大保底系列真实计数状态
   const [pityStates, setPityStates] = useState<Record<string, PityGroupState>>({
@@ -578,10 +674,7 @@ export default function GachaPanel() {
 
   // Toast 提示
   const showToast = (type: 'success' | 'error' | 'warning', text: string) => {
-    setToastMsg({ type, text })
-    setTimeout(() => {
-      setToastMsg(null)
-    }, 3500)
+    toast.show(text, type === 'error' ? 'danger' : type)
   }
 
   // 当前在架所有卡池 ID 集合
@@ -669,22 +762,6 @@ export default function GachaPanel() {
       />
 
       <DrawModelPanel key={selectedSave} isOnline={isOnline} onApplied={setModel} />
-
-      {/* 飘字提示 */}
-      {toastMsg && (
-        <Alert status={toastMsg.type === 'success' ? 'success' : toastMsg.type === 'warning' ? 'warning' : 'danger'}>
-          <Alert.Indicator>
-            {toastMsg.type === 'success' ? (
-              <CheckCircle2 className="size-5" />
-            ) : (
-              <AlertCircle className="size-5" />
-            )}
-          </Alert.Indicator>
-          <Alert.Content>
-            <Alert.Description>{toastMsg.text}</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      )}
 
       {/* 双版本自适应状态感知与卡池预设调度中枢 */}
       <Section

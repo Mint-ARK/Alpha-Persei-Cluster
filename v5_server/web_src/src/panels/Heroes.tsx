@@ -32,6 +32,7 @@ import {
 } from '@heroui/react'
 import { PageHeader, StatCard } from '../components/kit'
 import { useServer } from '../lib/serverContext'
+import { toast } from '../lib/toast'
 import {
   fetchHeroesList,
   fetchHeroDetail,
@@ -229,9 +230,6 @@ export default function HeroesPanel() {
     desc?: string
     race_name?: string
   } | null>(null)
-
-  // 快捷追加附件即时反馈
-  const [shortcutFeedback, setShortcutFeedback] = useState<string | null>(null)
 
   // 监听 ESC 键快速关闭大图鉴赏
   useEffect(() => {
@@ -1451,16 +1449,9 @@ export default function HeroesPanel() {
                             <Mail className="size-3.5 text-primary" />
                             战备物资调配
                           </span>
-                          {shortcutFeedback ? (
-                            <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1 animate-pulse">
-                              <CheckCircle2 className="size-3" />
-                              {shortcutFeedback}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-mono text-muted">
-                              {isExclusiveOwned ? `专属持有 · ${exclusiveStage} 阶` : '专属状态 · 未持有'}
-                            </span>
-                          )}
+                          <span className="text-[10px] font-mono text-muted">
+                            {isExclusiveOwned ? `专属持有 · ${exclusiveStage} 阶` : '专属状态 · 未持有'}
+                          </span>
                         </div>
 
                         {/* 三路分支判定 */}
@@ -1494,8 +1485,7 @@ export default function HeroesPanel() {
                                   count: 30,
                                 })
                                 if (ok) {
-                                  setShortcutFeedback('神识凝晶 × 30 已加入邮件待发！')
-                                  setTimeout(() => setShortcutFeedback(null), 3000)
+                                  toast.success('神识凝晶 × 30 已加入邮件待发！')
                                 }
                               }}
                             >
@@ -1528,8 +1518,7 @@ export default function HeroesPanel() {
                                   count: 1,
                                 })
                                 if (ok) {
-                                  setShortcutFeedback(`${sleepingChild.name} × 1 已加入邮件待发！`)
-                                  setTimeout(() => setShortcutFeedback(null), 3000)
+                                  toast.success(`${sleepingChild.name} × 1 已加入邮件待发！`)
                                 }
                               }}
                             >

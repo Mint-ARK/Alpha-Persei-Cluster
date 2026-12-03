@@ -24,6 +24,18 @@ CONTRACT_PATH = Path(__file__).with_name("release_contract.json")
 INVENTORY_NAME = "package_inventory.json"
 ASSET_LITERAL = re.compile(r"[\w.-]+\.(?:json|sql|bin|yaml|yml|toml|ini|csv)", re.IGNORECASE)
 JUNK_DIRS = {"__pycache__", ".git", ".vscode", "node_modules", ".test_runs"}
+WEB_BUNDLE_FILES = ("index.html", "app.js", "app.css")
+WEB_BROWSER_ONLY_FILES = ("gm_console.html", "control-panel.html", "agreement.html")
+WEB_RELEASE_FILES = (*WEB_BUNDLE_FILES, *WEB_BROWSER_ONLY_FILES)
+WINDOWS_SHELL_FILES = (
+    "LocalServer.exe", "LocalServer.dll", "LocalServer.deps.json", "LocalServer.runtimeconfig.json",
+    "hostfxr.dll", "coreclr.dll", "Microsoft.ui.xaml.dll", "LocalServer.pri",
+    "WebView2Loader.dll", "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.Core.Projection.dll",
+    "App.xbf", "MainPage.xbf", "MainWindow.xbf", "Assets/AppIcon.ico",
+    "Assets/SplashScreen.scale-200.png", "Assets/splash.html",
+    *(f"Assets/WebUI/{name}" for name in WEB_BUNDLE_FILES),
+)
+PORTABLE_FILES = (*WINDOWS_SHELL_FILES, "runtime/python/python.exe")
 
 
 class PackageContractError(RuntimeError):
@@ -121,7 +133,14 @@ def _validate_json(path):
     return value
 
 
-def collect_runtime_assets(project_root=PROJECT_ROOT, contract=None):
+def require_files(root, names):
+    root = Path(root)
+    missing = [name for name in names if not (root / name).is_file() or not (root / name).stat().st_size]
+    if missing:
+        raise PackageContractError(f"{root} 缺少文件或文件为空:\n  " + "\n  ".join(missing))
+
+
+def collect_runtime_assets(project_root=PROJECT_ROOT, contract=None, *, web_build=None):
     """Preflight source inputs before copying a database or building any output."""
     root = Path(project_root).resolve()
     contract = contract or load_contract()
@@ -149,9 +168,18 @@ def collect_runtime_assets(project_root=PROJECT_ROOT, contract=None):
             if target in paths:
                 raise PackageContractError(f"重复资源目标: {target}")
             paths[target] = path
+    if web_build is not None:
+        web_build = Path(web_build).resolve()
+        require_files(web_build, WEB_RELEASE_FILES)
+        for path in web_build.rglob("*"):
+            if path.is_file():
+                name = relative_name(f"static_web/{path.relative_to(web_build).as_posix()}")
+                paths[name] = path
     _check_required(paths, contract)
     plan = {}
     for name, source in paths.items():
+        if name.startswith("static_web/") and name in contract["required_files"] and not source.stat().st_size:
+            raise PackageContractError(f"必需 Web 资源为空: {name}")
         if name.lower().endswith(".json"):
             _validate_json(source)
         plan[name] = Asset(source, source.stat().st_size, file_hash(source))
@@ -294,7 +322,16 @@ def validate_installer_template(template):
     raise PackageContractError("安装模板必须完整递归包含已验证载荷，不能省略资源子目录")
 
 
-def validate_archive(path, inventory, server_prefix=""):
+def collect_portable_files(root):
+    root = Path(root)
+    require_files(root, PORTABLE_FILES)
+    return {
+        path.relative_to(root).as_posix(): {"size": path.stat().st_size, "sha256": file_hash(path)}
+        for path in root.rglob("*") if path.is_file() and path.relative_to(root).parts[0] != "v5_server"
+    }
+
+
+def validate_archive(path, inventory, server_prefix="", *, portable_files=None):
     prefix = relative_name(server_prefix).rstrip("/") + "/" if server_prefix else ""
     with zipfile.ZipFile(path) as archive:
         if archive.testzip() is not None:
@@ -302,22 +339,28 @@ def validate_archive(path, inventory, server_prefix=""):
         names = archive.namelist()
         if len(names) != len(set(names)):
             raise PackageContractError("ZIP 存在重复文件名")
-        expected_names = {prefix + name for name in inventory["files"]} | {prefix + INVENTORY_NAME}
-        actual = {name for name in names if name.startswith(prefix) and not name.endswith("/")}
+        expected_files = {prefix + name: expected for name, expected in inventory["files"].items()}
+        expected_names = set(expected_files) | {prefix + INVENTORY_NAME}
+        if portable_files is not None:
+            expected_files.update(portable_files)
+            expected_names.update(portable_files)
+        actual = {name for name in names if not name.endswith("/") and
+                  (portable_files is not None or name.startswith(prefix))}
         if actual != expected_names:
             missing = sorted(expected_names - actual)
             extra = sorted(actual - expected_names)
             raise PackageContractError(f"ZIP 资源清单不匹配，缺少 {missing}，多出 {extra}")
         if json.loads(archive.read(prefix + INVENTORY_NAME)) != inventory:
             raise PackageContractError("ZIP 内封包清单与已验证载荷不一致")
-        for name, expected in inventory["files"].items():
-            member = prefix + name
+        for member, expected in expected_files.items():
             with archive.open(member) as stream:
                 digest = stream_hash(stream)
             if archive.getinfo(member).file_size != expected["size"] or digest != expected["sha256"]:
-                raise PackageContractError(f"ZIP 内资源哈希不匹配: {name}")
-        if prefix and not {"LocalServer.exe", "runtime/python/python.exe"}.issubset(names):
-            raise PackageContractError("便携包缺少启动壳或内置 Python")
+                raise PackageContractError(f"ZIP 内资源哈希不匹配: {member}")
+        if prefix:
+            missing = [name for name in PORTABLE_FILES if name not in names or not archive.getinfo(name).file_size]
+            if missing:
+                raise PackageContractError(f"便携包缺少文件或文件为空: {', '.join(missing)}")
 
 
 def main():

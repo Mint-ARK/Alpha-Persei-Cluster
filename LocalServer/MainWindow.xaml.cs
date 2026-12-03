@@ -7,13 +7,14 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Windows.Graphics;
+using Windows.UI;
 
 namespace LocalServer;
 
 public sealed partial class MainWindow : Window
 {
     private bool _isExplicitExit = false;
-    private bool _isDialogShowing = false;
+    private bool _closeRequestInProgress;
     private readonly SubclassProc _subclassProc;
 
     [DllImport("comctl32.dll", SetLastError = true)]
@@ -91,10 +92,44 @@ public sealed partial class MainWindow : Window
         // 加载生命周期与启动呈现偏好配置
         AppConfigManager.LoadLifecycleConfig();
         AppConfigManager.LoadPresentationConfig();
+        SyncTheme(AppConfigManager.ResolveIsDarkTheme());
 
         RootFrame.Navigate(typeof(MainPage));
 
-        Closed += MainWindow_Closed;
+    }
+
+    public void SyncTheme(bool isDark)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            var theme = isDark ? ElementTheme.Dark : ElementTheme.Light;
+            if (Content is FrameworkElement rootElement)
+            {
+                rootElement.RequestedTheme = theme;
+            }
+            RootFrame.RequestedTheme = theme;
+            AppTitleBar.RequestedTheme = theme;
+
+            try
+            {
+                var titleBar = this.AppWindow.TitleBar;
+                if (isDark)
+                {
+                    titleBar.ButtonForegroundColor = Colors.White;
+                    titleBar.ButtonInactiveForegroundColor = Color.FromArgb(255, 161, 161, 170);
+                    titleBar.ButtonHoverForegroundColor = Colors.White;
+                    titleBar.ButtonHoverBackgroundColor = Color.FromArgb(24, 255, 255, 255);
+                }
+                else
+                {
+                    titleBar.ButtonForegroundColor = Color.FromArgb(255, 24, 24, 27);
+                    titleBar.ButtonInactiveForegroundColor = Color.FromArgb(255, 113, 113, 122);
+                    titleBar.ButtonHoverForegroundColor = Color.FromArgb(255, 24, 24, 27);
+                    titleBar.ButtonHoverBackgroundColor = Color.FromArgb(16, 0, 0, 0);
+                }
+            }
+            catch { }
+        });
     }
 
     private IntPtr WindowSubclassHandler(IntPtr hWnd, uint uMsg, IntPtr wParam, IntPtr lParam, UIntPtr uIdSubclass, IntPtr dwRefData)
@@ -120,38 +155,24 @@ public sealed partial class MainWindow : Window
 
     private async Task HandleWindowCloseRequestAsync()
     {
-        if (_isDialogShowing) return;
-
-        bool isServerRunning = ServerSupervisor.Instance.IsRunning;
-        var pref = AppConfigManager.CloseAction;
-
-        // 若服务在运行，且用户已配置了直接执行策略（非每次询问）
-        if (isServerRunning)
-        {
-            if (pref == CloseActionPreference.KillServer)
-            {
-                ServerSupervisor.Instance.StopServer();
-                _isExplicitExit = true;
-                this.Close();
-                return;
-            }
-            else if (pref == CloseActionPreference.KeepServer)
-            {
-                ServerSupervisor.Instance.DetachServer();
-                _isExplicitExit = true;
-                this.Close();
-                return;
-            }
-        }
-
-        _isDialogShowing = true;
+        if (_isExplicitExit || _closeRequestInProgress) return;
+        _closeRequestInProgress = true;
         try
         {
-            await ShowCloseConfirmDialogAsync(isServerRunning);
+            bool running = ServerSupervisor.Instance.IsRunning;
+            var preference = AppConfigManager.CloseAction;
+            if (running && preference != CloseActionPreference.Ask)
+                await FinishCloseAsync(preference);
+            else
+                await ShowCloseConfirmDialogAsync(running);
+        }
+        catch (Exception error)
+        {
+            App.TraceBoot($"Window close failed: {error}");
         }
         finally
         {
-            _isDialogShowing = false;
+            _closeRequestInProgress = false;
         }
     }
 
@@ -232,43 +253,53 @@ public sealed partial class MainWindow : Window
         {
             if (result == ContentDialogResult.Primary)
             {
-                if (rememberCheckBox.IsChecked == true)
-                {
-                    AppConfigManager.SaveCloseAction(CloseActionPreference.KillServer);
-                }
-                ServerSupervisor.Instance.StopServer();
-                _isExplicitExit = true;
-                this.Close();
+                await FinishCloseAsync(CloseActionPreference.KillServer, rememberCheckBox.IsChecked == true);
             }
             else if (result == ContentDialogResult.Secondary)
             {
-                if (rememberCheckBox.IsChecked == true)
-                {
-                    AppConfigManager.SaveCloseAction(CloseActionPreference.KeepServer);
-                }
-                ServerSupervisor.Instance.DetachServer();
-                _isExplicitExit = true;
-                this.Close();
+                await FinishCloseAsync(CloseActionPreference.KeepServer, rememberCheckBox.IsChecked == true);
             }
             // 取消则不执行退出，窗口完好保留
         }
-        else
-        {
-            if (result == ContentDialogResult.Primary)
-            {
-                _isExplicitExit = true;
-                this.Close();
-            }
-            // 取消则不执行退出，窗口完好保留
-        }
+        else if (result == ContentDialogResult.Primary)
+            await FinishCloseAsync(CloseActionPreference.Ask);
     }
 
-    private void MainWindow_Closed(object sender, WindowEventArgs args)
+    private async Task FinishCloseAsync(CloseActionPreference preference, bool remember = false)
     {
-        // 兜底清理：若非保留后台，停止服务
-        if (AppConfigManager.CloseAction == CloseActionPreference.KillServer)
+        var supervisor = ServerSupervisor.Instance;
+        if (preference == CloseActionPreference.KillServer)
         {
-            ServerSupervisor.Instance.StopServer();
+            App.TraceBoot("Window close: waiting for Python process");
+            if (!await supervisor.StopServerAsync())
+            {
+                var root = Content?.XamlRoot;
+                if (root is not null)
+                {
+                    await new ContentDialog
+                    {
+                        XamlRoot = root,
+                        Title = "内核仍在运行",
+                        Content = "未能确认内核已经退出。窗口将保持打开，可以在运行日志查看原因后重试。",
+                        CloseButtonText = "返回",
+                    }.ShowAsync();
+                }
+                return;
+            }
         }
+        else if (preference == CloseActionPreference.KeepServer && !supervisor.DetachServer())
+            return;
+
+        if (CaptureSupervisor.Instance.IsRunning)
+            await CaptureSupervisor.Instance.StopCaptureAsync();
+
+        if (remember) AppConfigManager.SaveCloseAction(preference);
+        _isExplicitExit = true;
+        // 让 ContentDialog 的关闭回调先退出，再销毁 WinUI 窗口。
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            App.TraceBoot("Window close: closing host window");
+            Close();
+        });
     }
 }

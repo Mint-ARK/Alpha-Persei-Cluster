@@ -3,6 +3,19 @@
 No JSON, .env, process environment or other application's credentials are read.
 """
 import re
+from threading import TIMEOUT_MAX
+
+DEFAULT_CONTEXT_WINDOW_TOKENS = 16384
+MAX_CONTEXT_WINDOW_TOKENS = 2_000_000
+MAX_MODEL_TIMEOUT_SECONDS = min(int(TIMEOUT_MAX), (1 << 53) - 1)
+THINKING_CONTROL_TYPES = ('openai',)
+
+
+def model_timeout_seconds(cfg):
+    value = cfg.get("timeout_seconds", 30)
+    if type(value) is int and 1 <= value <= MAX_MODEL_TIMEOUT_SECONDS:
+        return value
+    return 30
 
 def mask_api_key(key: str) -> str:
     """对 API 密钥进行安全脱敏掩码处理。"""
@@ -30,7 +43,9 @@ def get_default_config() -> dict:
         "temperature": 0.7,
         "max_tokens": 1000,
         "max_history_turns": 10,
+        "context_window_tokens": DEFAULT_CONTEXT_WINDOW_TOKENS,
         "timeout_seconds": 30,
+        "thinking_enabled": None,
         "system_prefix": "你正在与《深空之眼》的管理员进行游戏内私聊。请保持游戏沉浸感，严禁输出任何代码块、markdown 标题或 AI 身份声明，直接像真正的游戏角色一样回复简短自然的对话（1~3句话为佳）。\n\n",
         "providers": {
             "opencode": {
@@ -126,8 +141,11 @@ def get_masked_config(cfg=None) -> dict:
         "temperature": cfg.get("temperature", 0.7),
         "max_tokens": cfg.get("max_tokens", 1000),
         "max_history_turns": cfg.get("max_history_turns", 10),
+        "context_window_tokens": cfg.get("context_window_tokens", DEFAULT_CONTEXT_WINDOW_TOKENS),
         "timeout_seconds": cfg.get("timeout_seconds", 30),
         "system_prefix": cfg.get("system_prefix", ""),
+        "supports_vision": cfg.get("supports_vision") is True,
+        "thinking_enabled": cfg.get("thinking_enabled"),
         "providers": {}
     }
 

@@ -17,6 +17,7 @@ CFG=json.loads(Path(__file__).with_name('warchess_contract.json').read_text('utf
 LEVELS={int(k):v for k,v in CFG['levels'].items()}
 DIRECTIONS=((1,1),(0,1),(-1,0),(-1,-1),(0,-1),(1,0))
 KIND='warchess_runtime_v2'
+CAPTURED_BOX_RECEIPTS='warchess_captured_box_receipts'
 
 
 def require(value,message):
@@ -172,6 +173,9 @@ class Engine:
 
     def reward(self,event,drop,pos,tag):
         if self.db.is_warchess_box_opened(self.uid,self.cid,event,tag,*pos):return
+        if self.db.query("SELECT 1 FROM ops_common WHERE uid=? AND kind=? AND item_id=?",
+                         (self.uid,CAPTURED_BOX_RECEIPTS,f'{self.cid}:{event}')):
+            return  # The captured total proves every box of this type was claimed.
         cfg=CFG['drops'].get(str(drop));require(cfg is not None,'Missing native chess drop')
         require(not cfg['weight_drop'] and not cfg['random_drop'] and not cfg['weight_drop_count'],'Unsupported nonfixed native chess drop')
         require(self.ctx is not None and all(len(r)>=3 and r[2]==100 for r in cfg['base_drop']),'Chess drop probability requires explicit support')

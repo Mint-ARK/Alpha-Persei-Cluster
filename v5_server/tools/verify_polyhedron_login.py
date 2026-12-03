@@ -79,6 +79,32 @@ class PolyhedronLoginTests(MemoryTests):
         self.assertEqual([self.balance(i) for i in (45,46,29)],balances)
         self.assertEqual(self.flood(),packets)
 
+    def test_pilot_short_activity_path_uses_same_cycle_as_restored_receipt(self):
+        from login_plan_providers import build_polyhedron_frames
+        from login_planner import PILOT_SLOTS, LoginContext, assemble_login_plan
+        from weekly_challenge_service import get_polyhedron_cycle
+
+        self.call(18018, {}, 18019)
+        receipt = M.load_run(UID, self.db)['end_info']
+        M.check_and_refresh_policy_cycle(UID, self.db, activity_id=4407301, now_ts=NOW)
+        old_stop = get_polyhedron_cycle(NOW)[1]
+        self.db.set_currency(UID, 45, 120)
+        keep = self.balance(46)
+        suppressed = frozenset(key.cmd for key in PILOT_SLOTS
+                               if key.cmd not in {11003, 18001, 18005, 23009})
+        context = LoginContext(self.db, UID, '321', old_stop, suppressed)
+        for _ in range(2):
+            frames = tuple(build_polyhedron_frames(context))
+            plan = assemble_login_plan(context, reversed(frames), preview=True)
+            self.assertEqual([f.key.cmd for f in plan.frames], [11003, 18001, 18005])
+            packets = {f.key.cmd: codec.decode(f.payload, f'sc_{f.key.cmd}') for f in plan.frames}
+            activity = packets[11003]['activity']
+            self.assertEqual(activity['start_time'], old_stop)
+            self.assertEqual(packets[18001]['activity_id'], activity['activity_id'])
+            self.assertEqual(packets[18005]['end_info'], receipt)
+            self.assertEqual(self.balance(45), 0)
+            self.assertEqual(self.balance(46), keep)
+
     def test_required_state_or_receipt_encoding_failure_sends_no_login_bytes(self):
         self.call(18018,{},18019)
         for target in ('sc_18001','sc_18005'):

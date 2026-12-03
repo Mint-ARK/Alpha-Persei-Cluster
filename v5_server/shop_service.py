@@ -16,10 +16,10 @@ import os
 import json
 import time
 import random
-import zlib
 import re
 import logging
-from codec import encode, decode
+from functools import lru_cache
+from codec import encode
 from middleware import DownFrame
 from event_bus import bus, Events
 from inventory_service import FLOWER_CURRENCY_IDS, InventoryService, ItemType, flower_cost_breakdown
@@ -34,7 +34,18 @@ logger = logging.getLogger("shop_service")
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 POOL_PATH = os.path.join(BASE_DIR, "daily_shop_pool.json")
 SHOP32_V321_GOODS_PATH = os.path.join(BASE_DIR, "data", "shop32_v321_goods.json")
+SHOP_BASELINE_PATH = os.path.join(BASE_DIR, "data", "shop_baseline.json")
 _SHOP32_V321_GOODS_CACHE = None
+
+
+@lru_cache(maxsize=1)
+def _load_shop_baseline():
+    """Load the shared catalog and shelf order, with no player's purchase state."""
+    with open(SHOP_BASELINE_PATH, encoding="utf-8") as source:
+        baseline = json.load(source)
+    if not baseline.get("shop_item_cfg_list") or not baseline.get("shop_item_list"):
+        raise ValueError("商店基础配置缺少柜台数据")
+    return baseline
 
 
 def _get_shop32_v321_goods_map():
@@ -159,41 +170,18 @@ class ShopService:
                 ShopService._DAILY_POOL_CACHE = {}
         return ShopService._DAILY_POOL_CACHE or {}
 
-    def _get_shop_cfg_base_template(self):
-        """从 login_push 加载 sc_20007 基准模板"""
-        if ShopService._SHOP_CFG_BASE_TEMPLATE is None and self.db:
-            try:
-                rows = self.db.query("SELECT payload FROM login_push WHERE cmd=20007")
-                if rows and rows[0]["payload"]:
-                    raw = rows[0]["payload"]
-                    if isinstance(raw, str):
-                        raw = raw.encode("latin1", errors="ignore")
-                    raw = bytes(raw)
-                    decomp = zlib.decompress(raw) if raw.startswith(b"\x78\x9c") else raw
-                    d = decode(decomp, "sc_20007")
-                    ShopService._SHOP_CFG_BASE_TEMPLATE = d.get("shop_item_cfg_list") or []
-            except Exception as e:
-                logger.error(f"[ShopService] 加载 sc_20007 基准模板异常: {e}")
-                ShopService._SHOP_CFG_BASE_TEMPLATE = []
-        return ShopService._SHOP_CFG_BASE_TEMPLATE or []
+    @staticmethod
+    def _get_shop_cfg_base_template():
+        """Return the shared configuration used for sc_20007."""
+        if ShopService._SHOP_CFG_BASE_TEMPLATE is not None:
+            return ShopService._SHOP_CFG_BASE_TEMPLATE
+        return _load_shop_baseline()["shop_item_cfg_list"]
 
     def _get_shop_base_template(self):
-        """从 login_push 加载 sc_20009 基准模板"""
-        if ShopService._SHOP_BASE_TEMPLATE is None and self.db:
-            try:
-                rows = self.db.query("SELECT payload FROM login_push WHERE cmd=20009")
-                if rows and rows[0]["payload"]:
-                    raw = rows[0]["payload"]
-                    if isinstance(raw, str):
-                        raw = raw.encode("latin1", errors="ignore")
-                    raw = bytes(raw)
-                    decomp = zlib.decompress(raw) if raw.startswith(b"\x78\x9c") else raw
-                    d = decode(decomp, "sc_20009")
-                    ShopService._SHOP_BASE_TEMPLATE = d.get("shop_item_list") or []
-            except Exception as e:
-                logger.error(f"[ShopService] 加载 sc_20009 基准模板异常: {e}")
-                ShopService._SHOP_BASE_TEMPLATE = []
-        return ShopService._SHOP_BASE_TEMPLATE or []
+        """Return the shared sc_20009 shelf structure."""
+        if ShopService._SHOP_BASE_TEMPLATE is not None:
+            return ShopService._SHOP_BASE_TEMPLATE
+        return _load_shop_baseline()["shop_item_list"]
 
     def _get_skin_hero_map(self):
         if ShopService._SKIN_HERO_MAP is None:
@@ -341,37 +329,50 @@ class ShopService:
         2. 彻底清洗 GOODS_CFG 中非 Protobuf 规范的非法字段（give_id, taken_down, give），消除 Codec 警告！
         """
         base_list = self._get_shop_cfg_base_template()
+        out_shop_cfg_list = self._build_shop_cfg(base_list, self._read_shop_cfg_rows(self.db, base_list))
+        from skin_draw_service import merge_ticket_shop_config
+        from activity_content_service import filter_static_shop_config
+        return {"shop_item_cfg_list": filter_static_shop_config(
+            merge_ticket_shop_config(out_shop_cfg_list, res_version), res_version)}
+
+    @staticmethod
+    def _read_shop_cfg_rows(db, base_list):
+        dynamic_shop_ids = tuple(sorted({int(s["shop_id"]) for s in base_list}))
+        if not db or not dynamic_shop_ids:
+            return []
+        placeholders = ",".join("?" for _ in dynamic_shop_ids)
+        return db.query(
+            "SELECT goods_id, item_id, name, cost_type, cost_id, cost, cheap_cost, discount, "
+            "limit_num, refresh_cycle, open_time, close_time, tag, detail_json, shop_id "
+            f"FROM shop_goods WHERE shop_id > 0 AND shop_id IN ({placeholders}) ORDER BY goods_id",
+            dynamic_shop_ids,
+        )
+
+    @staticmethod
+    def _build_shop_cfg(base_list, db_goods):
         shop_cfg_map = {int(s["shop_id"]): s for s in base_list}
         dynamic_shop_ids = tuple(sorted(shop_cfg_map))
 
         db_goods_by_shop = {}
-        if self.db and dynamic_shop_ids:
-            placeholders = ",".join("?" for _ in dynamic_shop_ids)
-            db_goods = self.db.query(
-                "SELECT goods_id, item_id, name, cost_type, cost_id, cost, cheap_cost, discount, "
-                "limit_num, refresh_cycle, open_time, close_time, tag, detail_json, shop_id "
-                f"FROM shop_goods WHERE shop_id > 0 AND shop_id IN ({placeholders}) ORDER BY goods_id",
-                dynamic_shop_ids,
-            )
-            for g in (db_goods or []):
-                sid = int(g["shop_id"])
-                gid = int(g["goods_id"])
-                dj_str = g.get("detail_json")
-                dj = json.loads(dj_str) if dj_str else {}
-                db_goods_by_shop.setdefault(sid, []).append({
-                    "goods_id": gid,
-                    "item_id": int(g["item_id"] or 0),
-                    "name": g["name"] or "",
-                    "cost_type": int(g["cost_type"] or 0),
-                    "cost_id": int(g["cost_id"] or 0),
-                    "cost": int(g["cost"] or 0),
-                    "cheap_cost": int(g["cheap_cost"] or 0),
-                    "discount": int(g["discount"] or 0),
-                    "limit_num": int(g["limit_num"] if g["limit_num"] is not None else 1),
-                    "refresh_cycle": int(g["refresh_cycle"] or 0),
-                    "tag": int(g["tag"] or 0),
-                    "detail": dj
-                })
+        for g in (db_goods or []):
+            sid = int(g["shop_id"])
+            gid = int(g["goods_id"])
+            dj_str = g.get("detail_json")
+            dj = json.loads(dj_str) if dj_str else {}
+            db_goods_by_shop.setdefault(sid, []).append({
+                "goods_id": gid,
+                "item_id": int(g["item_id"] or 0),
+                "name": g["name"] or "",
+                "cost_type": int(g["cost_type"] or 0),
+                "cost_id": int(g["cost_id"] or 0),
+                "cost": int(g["cost"] or 0),
+                "cheap_cost": int(g["cheap_cost"] or 0),
+                "discount": int(g["discount"] or 0),
+                "limit_num": int(g["limit_num"] if g["limit_num"] is not None else 1),
+                "refresh_cycle": int(g["refresh_cycle"] or 0),
+                "tag": int(g["tag"] or 0),
+                "detail": dj
+            })
 
         out_shop_cfg_list = []
 
@@ -391,6 +392,7 @@ class ShopService:
                 seen_gids.add(gid)
                 dbg = db_map[gid]
                 dj = dbg["detail"]
+                g = dict(g)
                 g["cost_type"] = dbg["cost_type"]
                 g["cost"] = dbg["cost"]
                 g["cost_id"] = dbg["cost_id"]
@@ -437,13 +439,9 @@ class ShopService:
                     new_glist.append(item_entry)
                     seen_gids.add(gid)
 
-            s["goods_list"] = new_glist
-            out_shop_cfg_list.append(s)
+            out_shop_cfg_list.append(dict(s, goods_list=new_glist))
 
-        from skin_draw_service import merge_ticket_shop_config
-        from activity_content_service import filter_static_shop_config
-        return {"shop_item_cfg_list": filter_static_shop_config(
-            merge_ticket_shop_config(out_shop_cfg_list, res_version), res_version)}
+        return out_shop_cfg_list
 
     def get_shop_data_payload(self, uid, res_version=None):
         """

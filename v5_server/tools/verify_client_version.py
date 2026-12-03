@@ -45,7 +45,7 @@ class VersionChecks(unittest.TestCase):
         self.addCleanup(self.stack.close)
         for name, value in (('ROOT', self.root), ('CONFIG_PATH', self.root/'resource_distribution.json'),
                             ('NATIVE_PATH', self.root/'native_manifest_sources.json'), ('_startup', {}),
-                            ('_pc_hint', None), ('_route_rows', {}), ('_route_stamp', None)):
+                            ('_pc_client_dir', None), ('_route_rows', {}), ('_route_stamp', None)):
             self.stack.enter_context(patch.object(manager, name, value))
         self.stack.enter_context(patch.object(manager, '_windows_host', return_value=False))
         self.stack.enter_context(patch.object(versions, '_CURRENT_VERSION', '321'))
@@ -253,10 +253,12 @@ class VersionChecks(unittest.TestCase):
         handler.client_address=('127.0.0.1',12345)
         handler.server=SimpleNamespace(core=engine,db=self.db,generator=gen,codec_encode=codec.encode,
                                        codec_decode=codec.decode,game_port=8105,frame_delay=0)
+        template=[(seq,cmd,gen.build_frame(cmd,b'')[:11],b'',1,None)
+                  for seq,cmd in enumerate((10039,10043,34031,10201),1)]
         import fatigue_service
         from ai_translator import AITranslator
         with patch.object(engine,'_dispatch',side_effect=dispatch), \
-             patch.object(login,'load_login_push',return_value=[(1,34031,generator.build_frame(34031,b'')[:11],b'',1,None)]), \
+             patch.object(login,'load_login_push',return_value=template), \
              patch.object(login,'prepare_skin_draw_login',return_value=([],False)), \
              patch.object(lazy_timer,'pulse'), patch.object(lazy_timer,'pulse_heartbeat'), patch.object(lazy_timer,'on_disconnect'), \
              patch.object(event_bus.bus,'emit'), patch.object(fatigue_service,'register_active_conn'), \
@@ -265,6 +267,13 @@ class VersionChecks(unittest.TestCase):
             handler.handle()
         parser=FrameParser('down')
         frames=[unpack_down(frame) for data in sock.sent for frame in parser.feed(data)]
+        commands=[f['cmd'] for f in frames]
+        self.assertEqual(commands[0],10043)
+        self.assertEqual(commands.count(10043),1)
+        self.assertNotIn(10039,commands)
+        self.assertEqual(commands.count(10201),1)
+        self.assertEqual(commands[-2:],[10201,34031])
+        self.assertLess(commands.index(34031),commands.index(10201))
         packets=[codec.decode(f['payload'],'sc_34031') for f in frames if f['cmd']==34031]
         self.assertEqual(len(packets),2)
         self.assertTrue(all(p['battlepass_list_id']==20032 for p in packets))

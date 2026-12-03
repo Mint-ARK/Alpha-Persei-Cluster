@@ -17,9 +17,60 @@ import tempfile
 import time
 from pathlib import Path
 
+try:
+    from .package_contract import WEB_BROWSER_ONLY_FILES, WEB_BUNDLE_FILES, WEB_RELEASE_FILES, WINDOWS_SHELL_FILES, require_files
+except ImportError:
+    from package_contract import WEB_BROWSER_ONLY_FILES, WEB_BUNDLE_FILES, WEB_RELEASE_FILES, WINDOWS_SHELL_FILES, require_files
+
 
 DEBUG_OUTPUT_DIR = Path(r"C:\Users\Suzur\Desktop\调试输出")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def build_release_web(project_root: Path, build: Path) -> Path:
+    """Build a single fresh Web bundle from the shared source in the build directory."""
+    web_source = build / 'web-source'
+    output = build / 'web'
+    shutil.copytree(project_root / 'v5_server/web_src', web_source,
+                    ignore=shutil.ignore_patterns('node_modules', 'dist', 'archive', 'scratch_shots', '.vite'))
+    npm = 'npm.cmd' if os.name == 'nt' else 'npm'
+    subprocess.run([npm, 'ci', '--include=dev', '--prefer-offline', '--no-audit', '--no-fund'],
+                   cwd=web_source, check=True, timeout=600)
+    subprocess.run(['node', 'node_modules/vite/bin/vite.js', 'build', '--outDir', str(output)],
+                   cwd=web_source, check=True, timeout=600)
+    subprocess.run(['node', 'scripts/inline.mjs', str(output)], cwd=web_source, check=True, timeout=120)
+    require_files(output, WEB_RELEASE_FILES)
+    return output
+
+
+def build_release_shell(project_root: Path, build: Path, web_build: Path) -> Path:
+    """Publish the current WinUI source and embed the very same Web bundle."""
+    require_files(web_build, WEB_BUNDLE_FILES)
+    shell_source = build / 'shell-source'
+    output = build / 'shell'
+    shutil.copytree(project_root / 'LocalServer', shell_source,
+                    ignore=shutil.ignore_patterns('bin', 'obj', 'WebUI', '.vs', 'archive', '*.db*'))
+    env = os.environ | {
+        'DOTNET_CLI_HOME': str(build / 'dotnet-home'), 'DOTNET_NOLOGO': '1',
+        'DOTNET_CLI_TELEMETRY_OPTOUT': '1', 'DOTNET_SKIP_FIRST_TIME_EXPERIENCE': '1',
+        'MSBuildEnableWorkloadResolver': 'false',
+    }
+    feed = Path(os.environ.get('NUGET_PACKAGES') or Path.home() / '.nuget/packages')
+    command = ['dotnet', 'publish', 'LocalServer.csproj', '-c', 'Release', '-r', 'win-x64',
+               '--self-contained', 'true', '--output', str(output), '--disable-build-servers', '-v:minimal',
+               '-p:EnableWinAppRunSupport=false', '-p:UseSharedCompilation=false', '-p:Platform=x64',
+               '-p:UsePrebuiltDesktopWebUI=true', f'-p:DesktopWebUIAssets={web_build}']
+    if feed.is_dir():
+        command += ['--source', str(feed), '--packages', str(build / 'nuget')]
+    subprocess.run(command, cwd=shell_source, env=env, check=True, timeout=1800)
+    require_files(output, WINDOWS_SHELL_FILES)
+    for path in web_build.rglob('*'):
+        name = path.relative_to(web_build)
+        if path.is_file() and name.as_posix() not in WEB_BROWSER_ONLY_FILES:
+            embedded = output / 'Assets/WebUI' / name
+            if not embedded.is_file() or embedded.read_bytes() != path.read_bytes():
+                raise ValueError(f'WinUI 内嵌文件与浏览器构建不一致或缺失: {name.as_posix()}')
+    return output
 
 
 def _checked_recycle_target(path: Path) -> Path:

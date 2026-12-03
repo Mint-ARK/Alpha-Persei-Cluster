@@ -447,6 +447,80 @@ class QueueChecks(unittest.TestCase):
             self.assertEqual((self.root/'static/pc'/name).read_bytes(), self.payloads[name])
         self.assertFalse(list((self.root/'data/pc').glob('*.ys')))
 
+    def test_saved_main_only_can_prepare_one_voice_language_after_approval(self):
+        import cdn_download_queue
+        import res_version_manager as versions
+
+        main, files, _ = self.voice_fixture(write_companions=False)
+        app = Flask(__name__)
+        app.register_blueprint(gm_api.gm_bp, url_prefix='/api/gm')
+        client = app.test_client()
+        api = '/api/gm/system/download_queue'
+
+        def status():
+            files = client.get(api + '/catalogue').get_json()['data']['files']
+            return next(row['voice_status'] for row in files if (row['platform'], row['filename']) == ('pc', main))
+
+        self.assertEqual(status(), {'zh': 'missing', 'ja': 'missing'})
+        with patch.object(cdn_download_queue, 'get_manager', return_value=self.queue), \
+             patch.object(versions, 'probe_official_latest', side_effect=AssertionError('Saved main does not need a latest probe')):
+            result = client.post(api, json=dict(platform='pc', kind='voice', filename=main,
+                voice_languages=['ja'], prepare_manifest=True, download=False)).get_json()
+            self.assertEqual(result['code'], 0, result)
+            ident = result['data']['task_id']
+            self.queue.run_once()
+            self.assertEqual(self.job(ident)['state'], 'ready')
+            self.assertTrue(self.job(ident)['source']['pending_voice'])
+            self.assertEqual(self.opens, [])
+            client.post(api + '/action', json=dict(action='start', task_id=ident))
+            self.queue.run_once()
+        task = self.job(ident)
+        self.assertEqual(task['state'], 'completed', task)
+        self.assertNotIn('pending_voice', task['source'])
+        self.assertEqual(status(), {'zh': 'missing', 'ja': 'ready'})
+        self.assertEqual(self.opens, [
+            '/pc/resources/voice_package_list_307_321.bytes',
+            '/pc/resources/voice_hash_ja_30700321.bytes',
+            f'/pc/resources/{files[2]}',
+        ])
+        self.assertEqual((self.root/'data/pc'/files[2]).read_bytes(), self.payloads[files[2]])
+
+    def test_voice_package_rejects_unlisted_language_before_fetching_its_hash(self):
+        main, _, _ = self.voice_fixture(write_companions=False)
+        package = 'voice_package_list_307_321.bytes'
+        self.payloads[package] = json.dumps({'infos': [{'name': 'zh', 'size': 1, 'version': 30700321}]}).encode()
+        ident = self.queue.enqueue(dict(platform='pc', kind='voice', filename=main,
+            voice_languages=['ja'], prepare_manifest=True, download=False))['task_id']
+        self.queue.run_once()
+        self.queue.action('start', ident)
+        self.queue.run_once()
+        task = self.job(ident)
+        self.assertEqual(task['state'], 'failed', task)
+        self.assertIn('缺少所选语种', task['message'])
+        self.assertEqual(self.opens, [f'/pc/resources/{package}'])
+
+    def test_present_invalid_voice_hash_never_uses_official_fallback(self):
+        main, _, _ = self.voice_fixture()
+        corrupted = self.root/'static/pc/voice_hash_ja_30700321.bytes'
+        corrupted.write_bytes(b'corrupt index')
+        with self.assertRaises(ValueError):
+            self.queue.enqueue(dict(platform='pc', kind='voice', filename=main,
+                voice_languages=['ja'], prepare_manifest=True, download=False))
+        self.assertEqual(corrupted.read_bytes(), b'corrupt index')
+        self.assertEqual(self.opens, [])
+
+    def test_missing_main_and_voice_wait_for_approval(self):
+        main, _, _ = self.voice_fixture(write_companions=False)
+        path = self.root/'static/pc'/main
+        path.rename(path.with_suffix('.before_fixture'))
+        ident = self.queue.enqueue(dict(platform='pc', kind='voice', filename=main,
+            voice_languages=['ja'], prepare_manifest=True, download=False))['task_id']
+        with patch('res_version_manager.download_official_manifest') as fetch:
+            self.queue.run_once()
+        fetch.assert_not_called()
+        self.assertEqual(self.job(ident)['state'], 'ready')
+        self.assertEqual(self.opens, [])
+
     def test_28_derived_profile_uses_native_voice_snapshot(self):
         import resource_manifests as manifests
         main, files, companions = self.voice_fixture('ios')

@@ -28,6 +28,7 @@ MAX_ASSET_BYTES = 32 * 1024 ** 3
 MAX_ATTEMPTS = 3
 FREE_RESERVE = 8 * 1024 * 1024
 MD5_RE = re.compile(r"[0-9a-fA-F]{32}")
+ASSET_LOCK_SHARDS = 1024
 _locks = weakref.WeakValueDictionary()
 _locks_guard = threading.Lock()
 _verified = OrderedDict()
@@ -376,20 +377,37 @@ def checkpoint(cancel=None, deadline=None):
 @contextmanager
 def object_lock(path, cancel=None, deadline=None):
     key = os.path.normcase(os.path.realpath(path))
+    folder, filename = os.path.split(key)
+    position = None
+    if filename.endswith('.ys') and MD5_RE.fullmatch(filename[:-3]):
+        slot = int(filename[:4], 16)
+        if os.name == 'nt':
+            # Lock a byte by offset in one stable file. Windows supports ranges
+            # beyond EOF, so the table does not have to store any bytes.
+            lock_name = '.cdn-asset-locks.v1.lock'
+            position = slot
+        else:
+            folder = safe_path(folder, '.cdn-asset-locks.v1')
+            lock_name = f'{slot % ASSET_LOCK_SHARDS:03x}.lock'
+    else:
+        # The Windows launcher also acquires the original lock for shared JSON.
+        lock_name = filename + '.lock'
+
+    lock_key = (os.path.join(folder, lock_name), position)
     with _locks_guard:
-        lock = _locks.get(key)
+        lock = _locks.get(lock_key)
         if lock is None:
             lock = threading.Lock()
-            _locks[key] = lock
+            _locks[lock_key] = lock
     while not lock.acquire(timeout=0.1):
         checkpoint(cancel, deadline)
     handle = None
     acquired = False
     try:
         checkpoint(cancel, deadline)
-        os.makedirs(os.path.dirname(key), exist_ok=True)
-        handle = open(safe_path(os.path.dirname(key), os.path.basename(key) + '.lock'), 'a+b')
-        if os.fstat(handle.fileno()).st_size == 0:
+        os.makedirs(folder, exist_ok=True)
+        handle = open(safe_path(folder, lock_name), 'a+b')
+        if position is None and os.fstat(handle.fileno()).st_size == 0:
             handle.write(b'0')
             handle.flush()
         while not acquired:
@@ -397,7 +415,7 @@ def object_lock(path, cancel=None, deadline=None):
             try:
                 if os.name == 'nt':
                     import msvcrt
-                    handle.seek(0)
+                    handle.seek(position or 0)
                     msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
                     import fcntl
@@ -416,7 +434,7 @@ def object_lock(path, cancel=None, deadline=None):
                     if acquired:
                         if os.name == 'nt':
                             import msvcrt
-                            handle.seek(0)
+                            handle.seek(position or 0)
                             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
                         else:
                             import fcntl
@@ -654,7 +672,10 @@ def load_platform_tasks(plat, data_dir, static_dir):
     import res_version_manager
     platform(plat)
     config = res_version_manager.get_version_config()
-    filenames = [config['assethash'][plat], *config.get('voice_hashes', {}).values()]
+    main_manifest = config['assethash'].get(plat)
+    if not main_manifest:
+        raise IntegrityError(f'[{plat}] No manifest registered for Build {config["version"]}')
+    filenames = [main_manifest, *config.get('voice_hashes', {}).values()]
     tasks = {}
     for filename in filenames:
         spec = ObjectSpec(filename)

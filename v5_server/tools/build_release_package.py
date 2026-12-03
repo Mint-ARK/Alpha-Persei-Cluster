@@ -21,11 +21,11 @@ from pathlib import Path
 
 # 导入发布包生命周期管理
 try:
-    from .package_lifecycle import publish_package_to_debug_output, clean_workspace_dist, recycle_or_raise, vacuum_database
+    from .package_lifecycle import build_release_web, publish_package_to_debug_output, clean_workspace_dist, recycle_or_raise, vacuum_database
     from .package_contract import collect_runtime_assets, stage_runtime_assets, seal_runtime, validate_archive
     from .windows_launchers import write_console_launcher
 except ImportError:
-    from package_lifecycle import publish_package_to_debug_output, clean_workspace_dist, recycle_or_raise, vacuum_database
+    from package_lifecycle import build_release_web, publish_package_to_debug_output, clean_workspace_dist, recycle_or_raise, vacuum_database
     from package_contract import collect_runtime_assets, stage_runtime_assets, seal_runtime, validate_archive
     from windows_launchers import write_console_launcher
 
@@ -52,11 +52,12 @@ def set_unix_zip_metadata(archive):
 
 def build_release_package(output_zip_name="AetherGazer_Server_v5_Release.zip", *, unix_metadata=False):
     start_time = time.time()
-    # 缺协议/配置时，在数据库快照与任何发布操作之前失败。
-    plan = collect_runtime_assets(PROJECT_ROOT)
+    # 构建前端并检查资源，在数据库快照与任何发布操作之前失败。
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    web = build_release_web(PROJECT_ROOT, DIST_DIR)
+    plan = collect_runtime_assets(PROJECT_ROOT, web_build=web)
     if not (V5_SERVER / "account.db").is_file():
         raise FileNotFoundError("缺少 account.db，停止封包")
-    DIST_DIR.mkdir(parents=True, exist_ok=True)
 
     if TEMP_STAGE.exists():
         recycle_or_raise(TEMP_STAGE)

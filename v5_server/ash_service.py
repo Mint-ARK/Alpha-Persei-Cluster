@@ -47,11 +47,13 @@ def require_claimable(db,uid,ids):
 
 def read(db,uid):
     out={}
-    for r in db.query('SELECT stage_id,point FROM ash_shoot_stage WHERE uid=?',(uid,)):
+    rows=db.query('SELECT stage_id,point FROM ash_shoot_stage WHERE uid=?',(uid,))
+    captured = bool(rows) and db.get_system_config('save.profile') == 'capture_import_v1'
+    for r in rows:
         stage=r['stage_id']
         if type(stage) is int and stage in STAGES:
             point=int(r['point'] or 0)
-            out[stage]=point if STAGES[stage]['type']==2 and 0<=point<=0xffffffff else 0
+            out[stage]=point if (captured or STAGES[stage]['type']==2) and 0<=point<=0xffffffff else 0
     return out
 
 
@@ -61,6 +63,13 @@ def payload(db,uid):return dict(pass_stages=[dict(stage_id=i,point=p) for i,p in
 def film(db,uid):
     from inventory_service import InventoryService
     return InventoryService.get_item_balance(db,uid,79)[1]
+
+
+def point_payload(db, uid):
+    from minigame_point_service import claimed_reward_ids
+
+    return {"activity_id": ACTIVITY, "point": film(db, uid),
+            "reward_list": claimed_reward_ids(db, uid, ACTIVITY)}
 
 
 def mirror_point(db,uid):

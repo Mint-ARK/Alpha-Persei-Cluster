@@ -873,13 +873,13 @@ class PolyhedronRunManager:
         return get_polyhedron_cycle(now_ts)[0]
 
     @classmethod
-    def check_and_refresh_policy_cycle(cls, uid, db, activity_id=4307301, force_cycle_id=None):
+    def check_and_refresh_policy_cycle(cls, uid, db, activity_id=4307301, force_cycle_id=None, *, now_ts=None):
         """
         周期刷新管理器：
         仅在真实跨越周期时，重置“维度偏移”的历程经验（Currency 45）和已领取奖励记录（polyhedron_policy_claimed）！
         多维终端经验(46)、已点亮天赋加点、已解锁英雄、已解锁信标、最高难度通关记录等全部永久保留！
         """
-        now = int(time.time())
+        now = int(time.time() if now_ts is None else now_ts)
         current_cycle_id = force_cycle_id if force_cycle_id is not None else cls.get_policy_cycle_id(now)
 
         # 45号经验为账号共享；切换229/321活动不能再次清掉本周所得经验。

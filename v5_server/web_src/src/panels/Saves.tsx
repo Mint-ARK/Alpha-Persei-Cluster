@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { Button, Card, Checkbox, Description, Input, Label, ListBox, Modal, NumberField, Select, TextField } from '@heroui/react'
-import { Database, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { createSave, deleteSave, type SaveEntry, type SaveOptions } from '../lib/api'
+import { Database, Pencil, Plus, Radio, RefreshCw, Trash2 } from 'lucide-react'
+import { createSave, deleteSave, getSelectedSave, renameSave, setSelectedSave, type SaveEntry, type SaveOptions } from '../lib/api'
+import { useDesktopHost } from '../lib/desktopHost'
 import { useServer } from '../lib/serverContext'
+import { toast } from '../lib/toast'
 import { applySavePreset, changeSaveOptions, matchSavePreset, saveFormError, saveFormPayload,
   saveNameLength, acceptUidInput, UID_MAX_DIGITS, SAVE_NAME_MAX_CHARS } from '../lib/saveForm'
 
@@ -10,51 +12,117 @@ const initial: SaveOptions = { level: 1, skip_intro: false, skip_feature_guides:
   clear_through: null, noob_tasks_ready: false, support_mail: true }
 
 export default function SavesPanel() {
+  const { isDesktopHost } = useDesktopHost()
   const { saves, selectedSave, selectSave, refreshSaves, savePresets: presets, saveCatalogLoading } = useServer()
   const [options, setOptions] = useState<SaveOptions>(initial)
   const [name, setName] = useState('')
   const [explicitCustom, setExplicitCustom] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
   const [preview, setPreview] = useState<any>(null)
   const [removing, setRemoving] = useState<SaveEntry | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [renamingSave, setRenamingSave] = useState<SaveEntry | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [renaming, setRenaming] = useState(false)
+  const [renameError, setRenameError] = useState('')
   const preset = matchSavePreset(options, presets, explicitCustom)
   const customEditing = preset === 'custom'
   const formError = saveFormError(options, name)
   const change = (patch: Partial<SaveOptions>) => { setOptions(o => changeSaveOptions(o, patch, customEditing)); setPreview(null) }
   const submit = async (isPreview: boolean) => {
     if (busy || formError) return
-    setBusy(true); setMessage('')
+    setBusy(true)
     try {
       const res = await createSave(saveFormPayload(name, options, isPreview, customEditing))
       if (isPreview) setPreview(res.data)
-      else { setMessage(`已创建 ${res.data.filename}，UID ${res.data.uid}。可在游戏选区列表进入。`); await refreshSaves() }
-    } catch (e: any) { setMessage(e.message) }
+      else {
+        toast.success(`已创建 ${res.data.filename}，UID ${res.data.uid}。可在游戏选区列表进入。`)
+        await refreshSaves()
+      }
+    } catch (e: any) { toast.danger(e.message || '创建存档失败') }
     finally { setBusy(false) }
   }
   const remove = async () => {
     if (!removing || deleting) return
     setDeleting(true)
     setDeleteError('')
-    setMessage('')
     try {
       const { data } = await deleteSave(removing)
+      const targetName = removing.name
       setRemoving(null)
-      setMessage(`已备份「${removing.name}」并移入${data.destination}。`)
+      toast.success(`已备份「${targetName}」并移入${data.destination}。`)
       await refreshSaves().catch(() => undefined)
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : '存档回收失败')
+      const errMsg = error instanceof Error ? error.message : '存档回收失败'
+      setDeleteError(errMsg)
+      toast.danger(errMsg)
     } finally {
       setDeleting(false)
     }
   }
+  const cleanRenameStem = renameDraft.trim().replace(/\.db$/i, '').trim()
+  const renameValidationError = !renamingSave
+    ? ''
+    : !cleanRenameStem
+      ? '请输入新的存档名称'
+      : /[\\/:*?"<>|]/.test(cleanRenameStem)
+        ? '存档名称不能包含 \\ / : * ? " < > | 等特殊字符'
+        : saveNameLength(cleanRenameStem) > SAVE_NAME_MAX_CHARS
+          ? `存档名称最多 ${SAVE_NAME_MAX_CHARS} 个字符（不含 .db 后缀）`
+          : cleanRenameStem === renamingSave.name.replace(/\.db$/i, '')
+            ? '新名称与当前名称相同'
+            : ''
+  const openRenameModal = (save: SaveEntry) => {
+    setRenameError('')
+    setRenameDraft(save.name.replace(/\.db$/i, ''))
+    setRenamingSave(save)
+  }
+  const confirmRename = async () => {
+    if (!renamingSave || renaming || renameValidationError) return
+    setRenaming(true)
+    setRenameError('')
+    try {
+      const { data } = await renameSave({
+        filename: renamingSave.filename,
+        uid: renamingSave.uid,
+        new_name: cleanRenameStem,
+      })
+      const nextFilename = data?.filename || `${cleanRenameStem}.db`
+      const nextDisplayName = data?.name || cleanRenameStem
+      const oldName = renamingSave.name
+      setRenamingSave(null)
+      if (getSelectedSave() === renamingSave.filename) {
+        setSelectedSave(nextFilename)
+      }
+      toast.success(`已将「${oldName}」重命名为「${nextDisplayName}」。`)
+      await refreshSaves().catch(() => undefined)
+    } catch (error: any) {
+      if (error?.status === 404) {
+        const msg = '当前服务端尚未启用重命名接口 (/api/gm/saves/rename)，请联系后端补充后重试。'
+        setRenameError(msg)
+        toast.warning(msg)
+      } else {
+        const msg = error instanceof Error ? error.message : '存档重命名失败'
+        setRenameError(msg)
+        toast.danger(msg)
+      }
+    } finally {
+      setRenaming(false)
+    }
+  }
   return <div className="space-y-5">
-    <div className="flex items-center justify-between"><h1 className="flex items-center gap-2 text-xl font-bold"><Database />存档管理</h1>
-      <Button isDisabled={saveCatalogLoading} onPress={() => refreshSaves().catch(e => setMessage(e.message))}><RefreshCw className="size-4" />刷新</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h1 className="flex items-center gap-2 text-xl font-bold"><Database />存档管理</h1>
+      <div className="flex flex-wrap items-center gap-2">
+        {isDesktopHost && (
+          <Button variant="secondary" onPress={() => window.dispatchEvent(new CustomEvent('nav-to-tab', { detail: 'capture' }))}>
+            <Radio className="size-4" />从官服抓包导入
+          </Button>
+        )}
+        <Button isDisabled={saveCatalogLoading} onPress={() => refreshSaves().catch(e => toast.danger(e.message || '刷新失败'))}><RefreshCw className="size-4" />刷新</Button>
+      </div>
+    </div>
     <p className="text-sm text-muted">选择存档后，控制面板各页与 API 配置跟随切换。进入游戏时，在选区界面选择对应存档。</p>
-    {message && <p role="status" className="rounded-xl bg-accent-soft p-3 text-sm whitespace-pre-wrap">{message}</p>}
     <div className="grid gap-3 lg:grid-cols-2">
       {saves.map(save => {
         const protectedSave = save.filename.toLowerCase() === 'account.db'
@@ -63,8 +131,18 @@ export default function SavesPanel() {
             <p className="text-sm text-muted">{save.nick} · Lv.{save.level} · UID {save.uid}</p>
             <p className="text-xs text-muted">{protectedSave ? '默认主存档 · ' : ''}{save.mounted ? '游戏当前挂载 · ' : ''}{save.port ? `网关 ${save.port}` : '等待选区扫描登记'}</p></div>
             <div className="flex flex-wrap gap-2">
-              <Button isDisabled={selectedSave === save.filename} onPress={() => selectSave(save.filename)}>{selectedSave === save.filename ? '管理中' : '管理此存档'}</Button>
-              <Button variant="danger-soft" isDisabled={protectedSave || save.mounted || busy || deleting || saveCatalogLoading}
+              <Button isDisabled={selectedSave === save.filename} onPress={() => selectSave(save.filename)}>
+                {selectedSave === save.filename ? '已选择' : '选择'}
+              </Button>
+              <Button
+                variant="secondary"
+                isDisabled={protectedSave || save.mounted || busy || deleting || renaming || saveCatalogLoading}
+                aria-label={`重命名存档 ${save.name}`}
+                onPress={() => openRenameModal(save)}
+              >
+                <Pencil className="size-4" />重命名
+              </Button>
+              <Button variant="danger-soft" isDisabled={protectedSave || save.mounted || busy || deleting || renaming || saveCatalogLoading}
                 aria-label={`删除存档 ${save.name}`} onPress={() => { setDeleteError(''); setRemoving(save) }}>
                 <Trash2 className="size-4" />删除
               </Button>
@@ -73,6 +151,54 @@ export default function SavesPanel() {
         </Card>
       })}
     </div>
+    <Modal.Root isOpen={!!renamingSave} onOpenChange={open => { if (!open && !renaming) setRenamingSave(null) }}>
+      <Modal.Backdrop isDismissable={!renaming} isKeyboardDismissDisabled={renaming}>
+        <Modal.Container><Modal.Dialog className="max-w-lg p-5">
+          <Modal.Header><Modal.Heading>重命名存档</Modal.Heading></Modal.Header>
+          <Modal.Body className="space-y-3 py-4">
+            <p className="break-all text-xs text-muted">
+              当前文件：{renamingSave?.filename} · UID {renamingSave?.uid}
+            </p>
+            <TextField
+              fullWidth
+              value={renameDraft}
+              isDisabled={renaming}
+              onChange={setRenameDraft}
+            >
+              <Label>新存档名称</Label>
+              <Input
+                autoFocus
+                maxLength={(SAVE_NAME_MAX_CHARS + 3) * 2}
+                placeholder="输入新的存档名称（不含 .db 后缀）"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !renameValidationError && !renaming) {
+                    e.preventDefault()
+                    void confirmRename()
+                  }
+                }}
+              />
+              <Description>
+                {saveNameLength(cleanRenameStem)}/{SAVE_NAME_MAX_CHARS} 字符，将自动同步保留 .db 后缀与对应索引
+              </Description>
+            </TextField>
+            {renameValidationError && cleanRenameStem !== renamingSave?.name.replace(/\.db$/i, '') && (
+              <p role="alert" className="text-xs text-warning">{renameValidationError}</p>
+            )}
+            {renameError && <p role="alert" className="text-sm text-danger">{renameError}</p>}
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" isDisabled={renaming} onPress={() => setRenamingSave(null)}>取消</Button>
+            <Button
+              variant="primary"
+              isDisabled={renaming || !!renameValidationError}
+              onPress={confirmRename}
+            >
+              {renaming ? '正在重命名…' : '确认重命名'}
+            </Button>
+          </Modal.Footer>
+        </Modal.Dialog></Modal.Container>
+      </Modal.Backdrop>
+    </Modal.Root>
     <Modal.Root isOpen={!!removing} onOpenChange={open => { if (!open && !deleting) setRemoving(null) }}>
       <Modal.Backdrop isDismissable={!deleting} isKeyboardDismissDisabled={deleting}>
         <Modal.Container><Modal.Dialog className="max-w-lg p-5">

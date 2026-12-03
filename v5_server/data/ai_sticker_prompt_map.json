@@ -1,0 +1,2655 @@
+{
+  "1": {
+    "id": 1,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "闭眼乖巧点头答应，配字「嗯嗯」",
+    "prompt_text": "（发来一个闭眼乖巧点头答应，配字「嗯嗯」的表情）"
+  },
+  "2": {
+    "id": 2,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "眨眼比出OK手势，配字「Ok!」",
+    "prompt_text": "（发来一个眨眼比出OK手势，配字「Ok!」的表情）"
+  },
+  "3": {
+    "id": 3,
+    "emotion": "难过",
+    "is_animated": false,
+    "visual_desc": "流泪趴在地上诚恳认错，配字「我错了」",
+    "prompt_text": "（发来一个流泪趴在地上诚恳认错，配字「我错了」的表情）"
+  },
+  "4": {
+    "id": 4,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "瞪大眼睛吓到惊叫后仰，配字「惊了!!」",
+    "prompt_text": "（发来一个瞪大眼睛吓到惊叫后仰，配字「惊了!!」的表情）"
+  },
+  "5": {
+    "id": 5,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "盯着手机皱眉发懵，头顶冒出几个问号",
+    "prompt_text": "（发来一个盯着手机皱眉发懵，头顶冒出几个问号的表情）"
+  },
+  "6": {
+    "id": 6,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眯眼开心双手捧脸致谢，配字「感谢~!!」",
+    "prompt_text": "（发来一个眯眼开心双手捧脸致谢，配字「感谢~!!」的表情）"
+  },
+  "7": {
+    "id": 7,
+    "emotion": "难过",
+    "is_animated": false,
+    "visual_desc": "无精打采托腮叹气，配字「唉…」",
+    "prompt_text": "（发来一个无精打采托腮叹气，配字「唉…」的表情）"
+  },
+  "8": {
+    "id": 8,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "探出半张脸悄悄偷看，配字「暗中观察」",
+    "prompt_text": "（发来一个探出半张脸悄悄偷看，配字「暗中观察」的表情）"
+  },
+  "9": {
+    "id": 9,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抱起大瓶可乐猛喝，配字「吨吨吨」",
+    "prompt_text": "（发来一个抱起大瓶可乐猛喝，配字「吨吨吨」的表情）"
+  },
+  "10": {
+    "id": 10,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "竖起大拇指赞叹肯定，配字「不愧是你」",
+    "prompt_text": "（发来一个竖起大拇指赞叹肯定，配字「不愧是你」的表情）"
+  },
+  "11": {
+    "id": 11,
+    "emotion": "生气",
+    "is_animated": false,
+    "visual_desc": "双手合十略带尴尬地告退，配字「打扰了」",
+    "prompt_text": "（发来一个双手合十略带尴尬地告退，配字「打扰了」的表情）"
+  },
+  "12": {
+    "id": 12,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "双手交叉坚决拒绝，配字「达咩」",
+    "prompt_text": "（发来一个双手交叉坚决拒绝，配字「达咩」的表情）"
+  },
+  "13": {
+    "id": 13,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "双手托腮睁大眼睛乖乖听话，配字「乖巧」",
+    "prompt_text": "（发来一个双手托腮睁大眼睛乖乖听话，配字「乖巧」的表情）"
+  },
+  "14": {
+    "id": 14,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "转身准备开溜还回头瞥一眼，配字「溜了」",
+    "prompt_text": "（发来一个转身准备开溜还回头瞥一眼，配字「溜了」的表情）"
+  },
+  "15": {
+    "id": 15,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "整个人瘫趴在地上不想动，配字「累了」",
+    "prompt_text": "（发来一个整个人瘫趴在地上不想动，配字「累了」的表情）"
+  },
+  "16": {
+    "id": 16,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "鼓着腮帮扶额苦恼，配字「真令人头大」",
+    "prompt_text": "（发来一个鼓着腮帮扶额苦恼，配字「真令人头大」的表情）"
+  },
+  "17": {
+    "id": 17,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "面无表情盯着前方无语沉默，配字「…」",
+    "prompt_text": "（发来一个面无表情盯着前方无语沉默，配字「…」的表情）"
+  },
+  "18": {
+    "id": 18,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "面无表情啃着西瓜围观吃瓜",
+    "prompt_text": "（发来一个面无表情啃着西瓜围观吃瓜的表情）"
+  },
+  "19": {
+    "id": 19,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "举起手比出「+1」附和赞同",
+    "prompt_text": "（发来一个举起手比出「+1」附和赞同的表情）"
+  },
+  "20": {
+    "id": 20,
+    "emotion": "难过",
+    "is_animated": false,
+    "visual_desc": "张嘴委屈地嚎啕大哭，眼泪直飙",
+    "prompt_text": "（发来一个张嘴委屈地嚎啕大哭，眼泪直飙的表情）"
+  },
+  "21": {
+    "id": 21,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "气鼓鼓指着对方吐槽缺德，配字「夺笋啊」",
+    "prompt_text": "（发来一个气鼓鼓指着对方吐槽缺德，配字「夺笋啊」的表情）"
+  },
+  "22": {
+    "id": 22,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴眼镜盯着电脑疯狂敲键盘，配字「快了…」",
+    "prompt_text": "（发来一个戴眼镜盯着电脑疯狂敲键盘，配字「快了…」的表情）"
+  },
+  "23": {
+    "id": 23,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "挥拳热血沸腾往前冲，配字「冲!!」",
+    "prompt_text": "（发来一个挥拳热血沸腾往前冲，配字「冲!!」的表情）"
+  },
+  "24": {
+    "id": 24,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "死死抱住大腿求带求救，配字「大佬救救~」",
+    "prompt_text": "（发来一个死死抱住大腿求带求救，配字「大佬救救~」的表情）"
+  },
+  "25": {
+    "id": 25,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抱着小鱼眯眼满足地摸鱼躺平",
+    "prompt_text": "（发来一个抱着小鱼眯眼满足地摸鱼躺平的表情）"
+  },
+  "26": {
+    "id": 26,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "一脸嫌弃斜眼翻了个白眼",
+    "prompt_text": "（发来一个一脸嫌弃斜眼翻了个白眼的表情）"
+  },
+  "27": {
+    "id": 27,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着手机显示「我的零钱 ¥0.01」，心碎穷哭",
+    "prompt_text": "（发来一个拿着手机显示「我的零钱 ¥0.01」，心碎穷哭的表情）"
+  },
+  "28": {
+    "id": 28,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "紧闭双眼额头冒青筋忍着怒火",
+    "prompt_text": "（发来一个紧闭双眼额头冒青筋忍着怒火的表情）"
+  },
+  "29": {
+    "id": 29,
+    "emotion": "难过",
+    "is_animated": false,
+    "visual_desc": "眼眶通红泪汪汪撇嘴快哭出来",
+    "prompt_text": "（发来一个眼眶通红泪汪汪撇嘴快哭出来的表情）"
+  },
+  "30": {
+    "id": 30,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "翻开小本本认真往里写字，配字「记仇!!」",
+    "prompt_text": "（发来一个翻开小本本认真往里写字，配字「记仇!!」的表情）"
+  },
+  "31": {
+    "id": 31,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "张大嘴一脸懵逼找不着自己，配字「我呢？」",
+    "prompt_text": "（发来一个张大嘴一脸懵逼找不着自己，配字「我呢？」的表情）"
+  },
+  "32": {
+    "id": 32,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "吓得僵住大张嘴瞳孔地震",
+    "prompt_text": "（发来一个吓得僵住大张嘴瞳孔地震的表情）"
+  },
+  "33": {
+    "id": 33,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "系好餐巾举起叉子流口水，配字「馋了」",
+    "prompt_text": "（发来一个系好餐巾举起叉子流口水，配字「馋了」的表情）"
+  },
+  "34": {
+    "id": 34,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "两眼放光抱住大块肉猛啃，配字「干饭」",
+    "prompt_text": "（发来一个两眼放光抱住大块肉猛啃，配字「干饭」的表情）"
+  },
+  "35": {
+    "id": 35,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "吃饱喝足瘫坐着打了个饱嗝，配字「嗝」",
+    "prompt_text": "（发来一个吃饱喝足瘫坐着打了个饱嗝，配字「嗝」的表情）"
+  },
+  "36": {
+    "id": 36,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "微笑挥动小彩旗拉响礼炮，配字「欢迎」",
+    "prompt_text": "（发来一个微笑挥动小彩旗拉响礼炮，配字「欢迎」的表情）"
+  },
+  "37": {
+    "id": 37,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "举着小风车眉开眼笑，配字「开心」",
+    "prompt_text": "（发来一个举着小风车眉开眼笑，配字「开心」的表情）"
+  },
+  "38": {
+    "id": 38,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "凑近屏幕兴奋邀约，配字「出来玩鸭~」",
+    "prompt_text": "（发来一个凑近屏幕兴奋邀约，配字「出来玩鸭~」的表情）"
+  },
+  "39": {
+    "id": 39,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "高高举起大杯饮料畅快碰杯，配字「干杯!!」",
+    "prompt_text": "（发来一个高高举起大杯饮料畅快碰杯，配字「干杯!!」的表情）"
+  },
+  "40": {
+    "id": 40,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "躺在满地金元宝里闪闪发光，配字「暴富」",
+    "prompt_text": "（发来一个躺在满地金元宝里闪闪发光，配字「暴富」的表情）"
+  },
+  "41": {
+    "id": 41,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "热情扑上去蹭脸贴贴，配字「贴贴」",
+    "prompt_text": "（发来一个热情扑上去蹭脸贴贴，配字「贴贴」的表情）"
+  },
+  "42": {
+    "id": 42,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闭眼叉腰自信得意微笑",
+    "prompt_text": "（发来一个闭眼叉腰自信得意微笑的表情）"
+  },
+  "43": {
+    "id": 43,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "端起热茶小口淡定地喝茶看戏",
+    "prompt_text": "（发来一个端起热茶小口淡定地喝茶看戏的表情）"
+  },
+  "44": {
+    "id": 44,
+    "emotion": "生气",
+    "is_animated": false,
+    "visual_desc": "别过脸傲娇轻哼一声表示不屑",
+    "prompt_text": "（发来一个别过脸傲娇轻哼一声表示不屑的表情）"
+  },
+  "45": {
+    "id": 45,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "一脸黑线低头无奈扶额叹息",
+    "prompt_text": "（发来一个一脸黑线低头无奈扶额叹息的表情）"
+  },
+  "46": {
+    "id": 46,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "顶着黑眼圈满头大汗搬砖干活",
+    "prompt_text": "（发来一个顶着黑眼圈满头大汗搬砖干活的表情）"
+  },
+  "47": {
+    "id": 47,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "兴冲冲小跑着赶过来，配字「来了」",
+    "prompt_text": "（发来一个兴冲冲小跑着赶过来，配字「来了」的表情）"
+  },
+  "48": {
+    "id": 48,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "脚踩冲浪板头也不回飞速开溜，配字「润了」",
+    "prompt_text": "（发来一个脚踩冲浪板头也不回飞速开溜，配字「润了」的表情）"
+  },
+  "49": {
+    "id": 49,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "元气满满挥手打招呼，配字「早安」",
+    "prompt_text": "（发来一个元气满满挥手打招呼，配字「早安」的表情）"
+  },
+  "50": {
+    "id": 50,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "淡定比出剪刀手说了声「耶」",
+    "prompt_text": "（发来一个淡定比出剪刀手说了声「耶」的表情）"
+  },
+  "51": {
+    "id": 51,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "发呆看着身旁飞舞的小蝴蝶神游",
+    "prompt_text": "（发来一个发呆看着身旁飞舞的小蝴蝶神游的表情）"
+  },
+  "52": {
+    "id": 52,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "斜着死鱼眼转身表示懒得搭理",
+    "prompt_text": "（发来一个斜着死鱼眼转身表示懒得搭理的表情）"
+  },
+  "53": {
+    "id": 53,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "盖着被子安详熟睡，头顶冒出「Zzz」",
+    "prompt_text": "（发来一个盖着被子安详熟睡，头顶冒出「Zzz」的表情）"
+  },
+  "54": {
+    "id": 54,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "啃了一口大柠檬酸到五官皱成一团",
+    "prompt_text": "（发来一个啃了一口大柠檬酸到五官皱成一团的表情）"
+  },
+  "55": {
+    "id": 55,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "拍着桌子捧腹爆笑到眼泪飙出",
+    "prompt_text": "（发来一个拍着桌子捧腹爆笑到眼泪飙出的表情）"
+  },
+  "56": {
+    "id": 56,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "吐出舌头拉下眼皮调皮做鬼脸",
+    "prompt_text": "（发来一个吐出舌头拉下眼皮调皮做鬼脸的表情）"
+  },
+  "57": {
+    "id": 57,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眯着笑眼怒气冲冲端枪连射",
+    "prompt_text": "（发来一个眯着笑眼怒气冲冲端枪连射的表情）"
+  },
+  "58": {
+    "id": 58,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "双手捧脸两眼闪着星星满怀期待",
+    "prompt_text": "（发来一个双手捧脸两眼闪着星星满怀期待的表情）"
+  },
+  "59": {
+    "id": 59,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "冲锋挥手催促快上车，配字「没时间解释了 快上船！」",
+    "prompt_text": "（发来一个冲锋挥手催促快上车，配字「没时间解释了 快上船！」的表情）"
+  },
+  "60": {
+    "id": 60,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴墨镜躺在泳圈里悠闲举杯哼歌",
+    "prompt_text": "（发来一个戴墨镜躺在泳圈里悠闲举杯哼歌的表情）"
+  },
+  "61": {
+    "id": 61,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "只露出半个脑袋从水池里悄悄冒泡",
+    "prompt_text": "（发来一个只露出半个脑袋从水池里悄悄冒泡的表情）"
+  },
+  "62": {
+    "id": 62,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眨眼微笑递出一朵小红花作为奖励",
+    "prompt_text": "（发来一个眨眼微笑递出一朵小红花作为奖励的表情）"
+  },
+  "63": {
+    "id": 63,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "踩着浪花狂飙冲浪欢呼，配字「浪起来!!」",
+    "prompt_text": "（发来一个踩着浪花狂飙冲浪欢呼，配字「浪起来!!」的表情）"
+  },
+  "64": {
+    "id": 64,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眼神放空突然灵光一闪顿悟了",
+    "prompt_text": "（发来一个眼神放空突然灵光一闪顿悟了的表情）"
+  },
+  "65": {
+    "id": 65,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "幸福地啃着蓝莓冰棍消暑降温",
+    "prompt_text": "（发来一个幸福地啃着蓝莓冰棍消暑降温的表情）"
+  },
+  "66": {
+    "id": 66,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "大太阳下直接热成一摊泥，配字「热!!」",
+    "prompt_text": "（发来一个大太阳下直接热成一摊泥，配字「热!!」的表情）"
+  },
+  "67": {
+    "id": 67,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "站在电风扇前张嘴迎风吹凉快",
+    "prompt_text": "（发来一个站在电风扇前张嘴迎风吹凉快的表情）"
+  },
+  "68": {
+    "id": 68,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "怒发冲冠挥爪炸毛生气",
+    "prompt_text": "（发来一个怒发冲冠挥爪炸毛生气的表情）"
+  },
+  "69": {
+    "id": 69,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "悠闲休息时被海浪直接滋了一脸水",
+    "prompt_text": "（发来一个悠闲休息时被海浪直接滋了一脸水的表情）"
+  },
+  "70": {
+    "id": 70,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "手握方向盘自信微笑准备飙车",
+    "prompt_text": "（发来一个手握方向盘自信微笑准备飙车的表情）"
+  },
+  "71": {
+    "id": 71,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "捏着腮帮鼓起嘴表示拒绝不行",
+    "prompt_text": "（发来一个捏着腮帮鼓起嘴表示拒绝不行的表情）"
+  },
+  "72": {
+    "id": 72,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "扛起大水枪开心地猛烈滋水",
+    "prompt_text": "（发来一个扛起大水枪开心地猛烈滋水的表情）"
+  },
+  "73": {
+    "id": 73,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "咬牙冲上来就是一记直拳",
+    "prompt_text": "（发来一个咬牙冲上来就是一记直拳的表情）"
+  },
+  "74": {
+    "id": 74,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "半眯着眼嘴角上扬露出「就这？」的嘲讽笑",
+    "prompt_text": "（发来一个半眯着眼嘴角上扬露出「就这？」的嘲讽笑的表情）"
+  },
+  "75": {
+    "id": 75,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "捂住对方的嘴比出「嘘」手势示意安静",
+    "prompt_text": "（发来一个捂住对方的嘴比出「嘘」手势示意安静的表情）"
+  },
+  "76": {
+    "id": 76,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "两个人笨拙地比出爱心，头顶冒着「???」",
+    "prompt_text": "（发来一个两个人笨拙地比出爱心，头顶冒着「???」的表情）"
+  },
+  "77": {
+    "id": 77,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "两张脸一左一右贴近凝视，配字「你醒啦」",
+    "prompt_text": "（发来一个两张脸一左一右贴近凝视，配字「你醒啦」的表情）"
+  },
+  "78": {
+    "id": 78,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抱住软绵绵的小羊困得睁不开眼",
+    "prompt_text": "（发来一个抱住软绵绵的小羊困得睁不开眼的表情）"
+  },
+  "79": {
+    "id": 79,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "两眼放光开心地舔着彩色棒棒糖",
+    "prompt_text": "（发来一个两眼放光开心地舔着彩色棒棒糖的表情）"
+  },
+  "80": {
+    "id": 80,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "气呼呼挥手把捣蛋玩偶一把丢飞",
+    "prompt_text": "（发来一个气呼呼挥手把捣蛋玩偶一把丢飞的表情）"
+  },
+  "81": {
+    "id": 81,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "乖乖闭眼微笑享受被温柔摸头",
+    "prompt_text": "（发来一个乖乖闭眼微笑享受被温柔摸头的表情）"
+  },
+  "82": {
+    "id": 82,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "坐在河边悠闲垂钓拒绝打扰，配字「勿扰」",
+    "prompt_text": "（发来一个坐在河边悠闲垂钓拒绝打扰，配字「勿扰」的表情）"
+  },
+  "83": {
+    "id": 83,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "蹲在落叶冷风中独自凄凉喝水",
+    "prompt_text": "（发来一个蹲在落叶冷风中独自凄凉喝水的表情）"
+  },
+  "84": {
+    "id": 84,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "受到打击当场震惊石化裂开",
+    "prompt_text": "（发来一个受到打击当场震惊石化裂开的表情）"
+  },
+  "85": {
+    "id": 85,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "表情冷峻抡起大刀准备挥砍",
+    "prompt_text": "（发来一个表情冷峻抡起大刀准备挥砍的表情）"
+  },
+  "86": {
+    "id": 86,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "端着水杯温和微笑慰问「辛苦了」",
+    "prompt_text": "（发来一个端着水杯温和微笑慰问「辛苦了」的表情）"
+  },
+  "87": {
+    "id": 87,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抓狂拍桌掀翻文件大喊不干了",
+    "prompt_text": "（发来一个抓狂拍桌掀翻文件大喊不干了的表情）"
+  },
+  "88": {
+    "id": 88,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "脸色发黑头顶直冒白烟CPU过热",
+    "prompt_text": "（发来一个脸色发黑头顶直冒白烟CPU过热的表情）"
+  },
+  "89": {
+    "id": 89,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "被巨型黄鸭重重压在底下泪流满面表示压力山大",
+    "prompt_text": "（发来一个被巨型黄鸭重重压在底下泪流满面表示压力山大的表情）"
+  },
+  "90": {
+    "id": 90,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "一脚踢开门探身进来准备查房",
+    "prompt_text": "（发来一个一脚踢开门探身进来准备查房的表情）"
+  },
+  "91": {
+    "id": 91,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "挥舞长剑连连驱赶，配字「退！退！退！」",
+    "prompt_text": "（发来一个挥舞长剑连连驱赶，配字「退！退！退！」的表情）"
+  },
+  "92": {
+    "id": 92,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "背后冒出黑线瞬间挫败失落",
+    "prompt_text": "（发来一个背后冒出黑线瞬间挫败失落的表情）"
+  },
+  "93": {
+    "id": 93,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "亮出证件严肃举枪喝止「不许动」",
+    "prompt_text": "（发来一个亮出证件严肃举枪喝止「不许动」的表情）"
+  },
+  "94": {
+    "id": 94,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闭眼沉浸其中优雅地拉着大提琴",
+    "prompt_text": "（发来一个闭眼沉浸其中优雅地拉着大提琴的表情）"
+  },
+  "95": {
+    "id": 95,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "下厨煎锅直接当场炸锅，配字「BOOM」",
+    "prompt_text": "（发来一个下厨煎锅直接当场炸锅，配字「BOOM」的表情）"
+  },
+  "96": {
+    "id": 96,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "推眼镜手指前方大声拍案，配字「反对!!」",
+    "prompt_text": "（发来一个推眼镜手指前方大声拍案，配字「反对!!」的表情）"
+  },
+  "97": {
+    "id": 97,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "皱眉撇嘴双手抱胸十分不满",
+    "prompt_text": "（发来一个皱眉撇嘴双手抱胸十分不满的表情）"
+  },
+  "98": {
+    "id": 98,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "推了推眼镜警觉地发现端倪",
+    "prompt_text": "（发来一个推了推眼镜警觉地发现端倪的表情）"
+  },
+  "99": {
+    "id": 99,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "气场全开霸气凑近表示「我全都要」",
+    "prompt_text": "（发来一个气场全开霸气凑近表示「我全都要」的表情）"
+  },
+  "100": {
+    "id": 100,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "两眼转成蚊香圈彻底晕头转向",
+    "prompt_text": "（发来一个两眼转成蚊香圈彻底晕头转向的表情）"
+  },
+  "101": {
+    "id": 101,
+    "emotion": "生气",
+    "is_animated": false,
+    "visual_desc": "戴着口罩拿起鸡毛掸子认真打扫",
+    "prompt_text": "（发来一个戴着口罩拿起鸡毛掸子认真打扫的表情）"
+  },
+  "102": {
+    "id": 102,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闭眼微笑行了一个优雅的绅士礼",
+    "prompt_text": "（发来一个闭眼微笑行了一个优雅的绅士礼的表情）"
+  },
+  "103": {
+    "id": 103,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "高举拳头元气满满喊「加油」",
+    "prompt_text": "（发来一个高举拳头元气满满喊「加油」的表情）"
+  },
+  "104": {
+    "id": 104,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "浑身燃起金色斗气干劲十足",
+    "prompt_text": "（发来一个浑身燃起金色斗气干劲十足的表情）"
+  },
+  "105": {
+    "id": 105,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "镜片反光瞬间灵光一闪想到点子",
+    "prompt_text": "（发来一个镜片反光瞬间灵光一闪想到点子的表情）"
+  },
+  "106": {
+    "id": 106,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "嘴里塞得鼓鼓的开心大口吃肉",
+    "prompt_text": "（发来一个嘴里塞得鼓鼓的开心大口吃肉的表情）"
+  },
+  "107": {
+    "id": 107,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "咬紧牙关使出浑身解数和人掰手腕",
+    "prompt_text": "（发来一个咬紧牙关使出浑身解数和人掰手腕的表情）"
+  },
+  "108": {
+    "id": 108,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "端起炮筒一炮直接轰飞目标",
+    "prompt_text": "（发来一个端起炮筒一炮直接轰飞目标的表情）"
+  },
+  "109": {
+    "id": 109,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "霸气挥手指向前方号召冲锋，配字「跟我上!!」",
+    "prompt_text": "（发来一个霸气挥手指向前方号召冲锋，配字「跟我上!!」的表情）"
+  },
+  "110": {
+    "id": 110,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "气得额头冒青筋握紧拳头蓄力",
+    "prompt_text": "（发来一个气得额头冒青筋握紧拳头蓄力的表情）"
+  },
+  "111": {
+    "id": 111,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "单手托腮一脸理直气壮地翘起嘴角嚣张",
+    "prompt_text": "（发来一个单手托腮一脸理直气壮地翘起嘴角嚣张的表情）"
+  },
+  "112": {
+    "id": 112,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "头顶鼓起大包哭唧唧抱头挨揍",
+    "prompt_text": "（发来一个头顶鼓起大包哭唧唧抱头挨揍的表情）"
+  },
+  "113": {
+    "id": 113,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "神情淡定微微举手打了个招呼",
+    "prompt_text": "（发来一个神情淡定微微举手打了个招呼的表情）"
+  },
+  "114": {
+    "id": 114,
+    "emotion": "生气",
+    "is_animated": false,
+    "visual_desc": "流着汗扶额伸手明确比出拒绝",
+    "prompt_text": "（发来一个流着汗扶额伸手明确比出拒绝的表情）"
+  },
+  "115": {
+    "id": 115,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "面无表情举起武器冷静发出警告",
+    "prompt_text": "（发来一个面无表情举起武器冷静发出警告的表情）"
+  },
+  "116": {
+    "id": 116,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "面无表情直接把人架住拖走",
+    "prompt_text": "（发来一个面无表情直接把人架住拖走的表情）"
+  },
+  "117": {
+    "id": 117,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "被拎着帽子揉头乖巧叫了一声「喵」",
+    "prompt_text": "（发来一个被拎着帽子揉头乖巧叫了一声「喵」的表情）"
+  },
+  "118": {
+    "id": 118,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抱住自己蜷缩成一团瑟瑟发抖",
+    "prompt_text": "（发来一个抱住自己蜷缩成一团瑟瑟发抖的表情）"
+  },
+  "119": {
+    "id": 119,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "带着亮晶晶的眼神崇拜地仰望",
+    "prompt_text": "（发来一个带着亮晶晶的眼神崇拜地仰望的表情）"
+  },
+  "120": {
+    "id": 120,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眨眼吐舌比出活力手势抛个Wink",
+    "prompt_text": "（发来一个眨眼吐舌比出活力手势抛个Wink的表情）"
+  },
+  "121": {
+    "id": 121,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拉住同伴衣袖耍赖撒娇「可以不用战斗了」",
+    "prompt_text": "（发来一个拉住同伴衣袖耍赖撒娇「可以不用战斗了」的表情）"
+  },
+  "122": {
+    "id": 122,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "举起写着「赞」字的折扇优雅点赞",
+    "prompt_text": "（发来一个举起写着「赞」字的折扇优雅点赞的表情）"
+  },
+  "123": {
+    "id": 123,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "端着黑乎乎的药碗冷静提醒「该吃药了」",
+    "prompt_text": "（发来一个端着黑乎乎的药碗冷静提醒「该吃药了」的表情）"
+  },
+  "124": {
+    "id": 124,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "一脸黑化绝望地摇摇头，配字「没治了…」",
+    "prompt_text": "（发来一个一脸黑化绝望地摇摇头，配字「没治了…」的表情）"
+  },
+  "125": {
+    "id": 125,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "随意靠在栏杆旁慵懒放空摆烂",
+    "prompt_text": "（发来一个随意靠在栏杆旁慵懒放空摆烂的表情）"
+  },
+  "126": {
+    "id": 126,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眯眼笑着用手指点点点，一脸「你小子」的表情",
+    "prompt_text": "（发来一个眯眼笑着用手指点点点，一脸「你小子」的表情的表情）"
+  },
+  "127": {
+    "id": 127,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "推着反光眼镜阴阳怪气微笑嘲讽",
+    "prompt_text": "（发来一个推着反光眼镜阴阳怪气微笑嘲讽的表情）"
+  },
+  "128": {
+    "id": 128,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "双手握拳开心得眼角冒出爱心欢呼",
+    "prompt_text": "（发来一个双手握拳开心得眼角冒出爱心欢呼的表情）"
+  },
+  "129": {
+    "id": 129,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "歪头眨眼卖萌吐舌试图萌混过关",
+    "prompt_text": "（发来一个歪头眨眼卖萌吐舌试图萌混过关的表情）"
+  },
+  "130": {
+    "id": 130,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "趴在桌边盯着美食嘴角疯狂流口水",
+    "prompt_text": "（发来一个趴在桌边盯着美食嘴角疯狂流口水的表情）"
+  },
+  "131": {
+    "id": 131,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "笑眯眯亮出「大吉」符篆示意放心",
+    "prompt_text": "（发来一个笑眯眯亮出「大吉」符篆示意放心的表情）"
+  },
+  "132": {
+    "id": 132,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "腮帮鼓鼓地啃着大白馒头发呆",
+    "prompt_text": "（发来一个腮帮鼓鼓地啃着大白馒头发呆的表情）"
+  },
+  "133": {
+    "id": 133,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "两眼变成白圈头顶转起加载环当场宕机",
+    "prompt_text": "（发来一个两眼变成白圈头顶转起加载环当场宕机的表情）"
+  },
+  "134": {
+    "id": 134,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "凑在同伴旁边指着前方齐声膜拜大佬",
+    "prompt_text": "（发来一个凑在同伴旁边指着前方齐声膜拜大佬的表情）"
+  },
+  "135": {
+    "id": 135,
+    "emotion": "生气",
+    "is_animated": false,
+    "visual_desc": "翻起半月眼满脸嫌弃吐槽，配字「噫…」",
+    "prompt_text": "（发来一个翻起半月眼满脸嫌弃吐槽，配字「噫…」的表情）"
+  },
+  "136": {
+    "id": 136,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "开心地抱起几张麻将「發」字牌，祝贺发财",
+    "prompt_text": "（发来一个开心地抱起几张麻将「發」字牌，祝贺发财的表情）"
+  },
+  "137": {
+    "id": 137,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "端着插满蜡烛的生日蛋糕开心祝贺生日快乐",
+    "prompt_text": "（发来一个端着插满蜡烛的生日蛋糕开心祝贺生日快乐的表情）"
+  },
+  "138": {
+    "id": 138,
+    "emotion": "难过",
+    "is_animated": true,
+    "visual_desc": "微微低头闭眼轻轻呼气叹息",
+    "prompt_text": "（发来一个微微低头闭眼轻轻呼气叹息的动图表情）"
+  },
+  "139": {
+    "id": 139,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "闭眼捧起白色茶杯优雅地轻啜一口茶",
+    "prompt_text": "（发来一个闭眼捧起白色茶杯优雅地轻啜一口茶的动图表情）"
+  },
+  "140": {
+    "id": 140,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "皱眉盯着屏幕一头雾水，头顶冒出几个问号",
+    "prompt_text": "（发来一个皱眉盯着屏幕一头雾水，头顶冒出几个问号的动图表情）"
+  },
+  "141": {
+    "id": 141,
+    "emotion": "赞同",
+    "is_animated": true,
+    "visual_desc": "睁大双眸微笑着竖起大拇指点赞",
+    "prompt_text": "（发来一个睁大双眸微笑着竖起大拇指点赞的动图表情）"
+  },
+  "142": {
+    "id": 142,
+    "emotion": "生气",
+    "is_animated": true,
+    "visual_desc": "气鼓鼓抄起大木槌「咚咚咚」敲打警告",
+    "prompt_text": "（发来一个气鼓鼓抄起大木槌「咚咚咚」敲打警告的动图表情）"
+  },
+  "143": {
+    "id": 143,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "独自蹲在墙角背对大家默默自闭",
+    "prompt_text": "（发来一个独自蹲在墙角背对大家默默自闭的表情）"
+  },
+  "145": {
+    "id": 145,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "单眼眨眼潇洒拨头发摆出帅气姿势",
+    "prompt_text": "（发来一个单眼眨眼潇洒拨头发摆出帅气姿势的动图表情）"
+  },
+  "146": {
+    "id": 146,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "抱住大熊猫玩偶眯眼欣喜地开心大笑",
+    "prompt_text": "（发来一个抱住大熊猫玩偶眯眼欣喜地开心大笑的动图表情）"
+  },
+  "147": {
+    "id": 147,
+    "emotion": "思考",
+    "is_animated": true,
+    "visual_desc": "认真捧起厚书埋头专心研读",
+    "prompt_text": "（发来一个认真捧起厚书埋头专心研读的动图表情）"
+  },
+  "148": {
+    "id": 148,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "呆愣愣抓着头发突然炸毛凌乱",
+    "prompt_text": "（发来一个呆愣愣抓着头发突然炸毛凌乱的动图表情）"
+  },
+  "149": {
+    "id": 149,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "挥舞小爪开心欢呼肯定，配字「Yes!」",
+    "prompt_text": "（发来一个挥舞小爪开心欢呼肯定，配字「Yes!」的动图表情）"
+  },
+  "150": {
+    "id": 150,
+    "emotion": "难过",
+    "is_animated": true,
+    "visual_desc": "眼神泪光闪烁委屈巴巴小声哭泣",
+    "prompt_text": "（发来一个眼神泪光闪烁委屈巴巴小声哭泣的动图表情）"
+  },
+  "151": {
+    "id": 151,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "被整块冰块冻在里面瑟瑟发抖打哆嗦",
+    "prompt_text": "（发来一个被整块冰块冻在里面瑟瑟发抖打哆嗦的表情）"
+  },
+  "152": {
+    "id": 152,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "歪头吐舌调皮眨眼做鬼脸",
+    "prompt_text": "（发来一个歪头吐舌调皮眨眼做鬼脸的表情）"
+  },
+  "153": {
+    "id": 153,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抬手招呼眼里闪光兴奋喊着「快瞧」",
+    "prompt_text": "（发来一个抬手招呼眼里闪光兴奋喊着「快瞧」的表情）"
+  },
+  "154": {
+    "id": 154,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "套在金鱼套子里一脸呆滞冒问号表示金鱼记忆",
+    "prompt_text": "（发来一个套在金鱼套子里一脸呆滞冒问号表示金鱼记忆的表情）"
+  },
+  "155": {
+    "id": 155,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "趴在铁栏杆后面面无表情默默观望",
+    "prompt_text": "（发来一个趴在铁栏杆后面面无表情默默观望的表情）"
+  },
+  "156": {
+    "id": 156,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "眯眼温柔浅笑宽慰「不也挺好」",
+    "prompt_text": "（发来一个眯眼温柔浅笑宽慰「不也挺好」的表情）"
+  },
+  "157": {
+    "id": 157,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "缩在黑暗聚光灯下抱膝瑟缩自闭",
+    "prompt_text": "（发来一个缩在黑暗聚光灯下抱膝瑟缩自闭的表情）"
+  },
+  "158": {
+    "id": 158,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "冷酷的外表下悄悄用双手比了个小爱心",
+    "prompt_text": "（发来一个冷酷的外表下悄悄用双手比了个小爱心的表情）"
+  },
+  "159": {
+    "id": 159,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "打着手电筒从阴暗角落突然冒出头凝视",
+    "prompt_text": "（发来一个打着手电筒从阴暗角落突然冒出头凝视的表情）"
+  },
+  "160": {
+    "id": 160,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "扒开窗户探出头举着「快逃」纸牌提示开溜",
+    "prompt_text": "（发来一个扒开窗户探出头举着「快逃」纸牌提示开溜的表情）"
+  },
+  "161": {
+    "id": 161,
+    "emotion": "生气",
+    "is_animated": false,
+    "visual_desc": "眼神一凛反手帅气拔刀蓄势待发",
+    "prompt_text": "（发来一个眼神一凛反手帅气拔刀蓄势待发的表情）"
+  },
+  "162": {
+    "id": 162,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "表情安详地瘫坐进轮椅完全不想动弹",
+    "prompt_text": "（发来一个表情安详地瘫坐进轮椅完全不想动弹的表情）"
+  },
+  "163": {
+    "id": 163,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "整个人泡进一大碗白胖元宵里祝愿元宵快乐",
+    "prompt_text": "（发来一个整个人泡进一大碗白胖元宵里祝愿元宵快乐的表情）"
+  },
+  "164": {
+    "id": 164,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "喜气洋洋举起「迎新春」「四方贺」春联拜年",
+    "prompt_text": "（发来一个喜气洋洋举起「迎新春」「四方贺」春联拜年的表情）"
+  },
+  "165": {
+    "id": 165,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "面不改色抓起一把瓜子咔嚓咔嚓吃瓜围观",
+    "prompt_text": "（发来一个面不改色抓起一把瓜子咔嚓咔嚓吃瓜围观的表情）"
+  },
+  "166": {
+    "id": 166,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着大铜钱笑眯眯送上祝福，配字「财源滚滚」",
+    "prompt_text": "（发来一个拿着大铜钱笑眯眯送上祝福，配字「财源滚滚」的表情）"
+  },
+  "167": {
+    "id": 167,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着大红包乐得合不拢嘴，配字「谢谢老板」",
+    "prompt_text": "（发来一个拿着大红包乐得合不拢嘴，配字「谢谢老板」的表情）"
+  },
+  "168": {
+    "id": 168,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿起大喇叭兴奋呐喊拉礼炮，配字「放假啦」",
+    "prompt_text": "（发来一个拿起大喇叭兴奋呐喊拉礼炮，配字「放假啦」的表情）"
+  },
+  "169": {
+    "id": 169,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着毛笔写下红色「龙年大吉」福卡送祝福",
+    "prompt_text": "（发来一个拿着毛笔写下红色「龙年大吉」福卡送祝福的表情）"
+  },
+  "170": {
+    "id": 170,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抱着一条橘色大锦鲤送上「年年有余」祝福",
+    "prompt_text": "（发来一个抱着一条橘色大锦鲤送上「年年有余」祝福的表情）"
+  },
+  "171": {
+    "id": 171,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "微微撇嘴叉着腰盯着人看",
+    "prompt_text": "（发来一个微微撇嘴叉着腰盯着人看的表情）"
+  },
+  "172": {
+    "id": 172,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "深深鞠躬闭眼诚恳低头道歉「抱歉」",
+    "prompt_text": "（发来一个深深鞠躬闭眼诚恳低头道歉「抱歉」的表情）"
+  },
+  "173": {
+    "id": 173,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "三人戴着墨镜同乘跑车吹风开心兜风",
+    "prompt_text": "（发来一个三人戴着墨镜同乘跑车吹风开心兜风的表情）"
+  },
+  "174": {
+    "id": 174,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "生无可恋坐在强光风暴中心表示「累了毁灭吧」",
+    "prompt_text": "（发来一个生无可恋坐在强光风暴中心表示「累了毁灭吧」的表情）"
+  },
+  "175": {
+    "id": 175,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "托着下巴眼神冷静认真地思索分析",
+    "prompt_text": "（发来一个托着下巴眼神冷静认真地思索分析的表情）"
+  },
+  "176": {
+    "id": 176,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抱着写着「欧」字的抽卡盒眼冒金星欧气满满",
+    "prompt_text": "（发来一个抱着写着「欧」字的抽卡盒眼冒金星欧气满满的表情）"
+  },
+  "177": {
+    "id": 177,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "瞳孔地震吓到冷汗直流、汗流浃背",
+    "prompt_text": "（发来一个瞳孔地震吓到冷汗直流、汗流浃背的表情）"
+  },
+  "178": {
+    "id": 178,
+    "emotion": "难过",
+    "is_animated": false,
+    "visual_desc": "双手掩面两道宽泪瀑布般喷涌大哭",
+    "prompt_text": "（发来一个双手掩面两道宽泪瀑布般喷涌大哭的表情）"
+  },
+  "179": {
+    "id": 179,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "元气满满眨眼伸手比出「耶」",
+    "prompt_text": "（发来一个元气满满眨眼伸手比出「耶」的表情）"
+  },
+  "180": {
+    "id": 180,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "捂住嘴唇侧过脸憋不住偷笑",
+    "prompt_text": "（发来一个捂住嘴唇侧过脸憋不住偷笑的表情）"
+  },
+  "181": {
+    "id": 181,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "闭眼举起高脚酒杯优雅邀约干杯",
+    "prompt_text": "（发来一个闭眼举起高脚酒杯优雅邀约干杯的表情）"
+  },
+  "182": {
+    "id": 182,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闭眼哼着小曲悠闲地捧杯喝茶",
+    "prompt_text": "（发来一个闭眼哼着小曲悠闲地捧杯喝茶的表情）"
+  },
+  "183": {
+    "id": 183,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "头顶冒出乱麻无奈地摊开双手表示没办法",
+    "prompt_text": "（发来一个头顶冒出乱麻无奈地摊开双手表示没办法的表情）"
+  },
+  "184": {
+    "id": 184,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "闭眼脸红紧紧抱住大爱心害羞表白「爱你」",
+    "prompt_text": "（发来一个闭眼脸红紧紧抱住大爱心害羞表白「爱你」的表情）"
+  },
+  "185": {
+    "id": 185,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "撑在相框边缘探出半个身子热切张望，想念对方",
+    "prompt_text": "（发来一个撑在相框边缘探出半个身子热切张望，想念对方的表情）"
+  },
+  "186": {
+    "id": 186,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "拿着相机开心挥手大声欢呼加油",
+    "prompt_text": "（发来一个拿着相机开心挥手大声欢呼加油的表情）"
+  },
+  "187": {
+    "id": 187,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "眼神闪亮笑着举起拳头肯定点赞",
+    "prompt_text": "（发来一个眼神闪亮笑着举起拳头肯定点赞的表情）"
+  },
+  "188": {
+    "id": 188,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "举起放大镜睁大眼凑近好奇审视，配字「让我看看」",
+    "prompt_text": "（发来一个举起放大镜睁大眼凑近好奇审视，配字「让我看看」的表情）"
+  },
+  "189": {
+    "id": 189,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "全身爆发金色气焰直接气炸毛",
+    "prompt_text": "（发来一个全身爆发金色气焰直接气炸毛的表情）"
+  },
+  "190": {
+    "id": 190,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴上耳机闭眼捂耳别过脸大喊「我不听」",
+    "prompt_text": "（发来一个戴上耳机闭眼捂耳别过脸大喊「我不听」的表情）"
+  },
+  "191": {
+    "id": 191,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "几人围成一圈低头俯视刚醒的你「你醒啦」",
+    "prompt_text": "（发来一个几人围成一圈低头俯视刚醒的你「你醒啦」的表情）"
+  },
+  "192": {
+    "id": 192,
+    "emotion": "生气",
+    "is_animated": false,
+    "visual_desc": "张大嘴捂唇打了个大大的哈欠犯困",
+    "prompt_text": "（发来一个张大嘴捂唇打了个大大的哈欠犯困的表情）"
+  },
+  "193": {
+    "id": 193,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "晕头转向趴在卷起来的被子上喊「卷不动啦」",
+    "prompt_text": "（发来一个晕头转向趴在卷起来的被子上喊「卷不动啦」的表情）"
+  },
+  "194": {
+    "id": 194,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "把自己紧紧裹进巨型春卷里，配字「内卷」",
+    "prompt_text": "（发来一个把自己紧紧裹进巨型春卷里，配字「内卷」的表情）"
+  },
+  "195": {
+    "id": 195,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "脸颊气鼓鼓鼓成包子头顶冒出愤怒十字",
+    "prompt_text": "（发来一个脸颊气鼓鼓鼓成包子头顶冒出愤怒十字的表情）"
+  },
+  "196": {
+    "id": 196,
+    "emotion": "喜爱",
+    "is_animated": true,
+    "visual_desc": "闭眼脸颊泛红乖巧害羞微笑",
+    "prompt_text": "（发来一个闭眼脸颊泛红乖巧害羞微笑的动图表情）"
+  },
+  "197": {
+    "id": 197,
+    "emotion": "喜爱",
+    "is_animated": true,
+    "visual_desc": "双手托着一颗粉红大爱心甜蜜比心",
+    "prompt_text": "（发来一个双手托着一颗粉红大爱心甜蜜比心的动图表情）"
+  },
+  "198": {
+    "id": 198,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "额头冒出黑球冷汗直流十分尴尬",
+    "prompt_text": "（发来一个额头冒出黑球冷汗直流十分尴尬的动图表情）"
+  },
+  "199": {
+    "id": 199,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "背景变暗紧盯前方头顶一连串问号表示怀疑",
+    "prompt_text": "（发来一个背景变暗紧盯前方头顶一连串问号表示怀疑的动图表情）"
+  },
+  "200": {
+    "id": 200,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "半眯着困倦的死鱼眼打不起精神",
+    "prompt_text": "（发来一个半眯着困倦的死鱼眼打不起精神的动图表情）"
+  },
+  "201": {
+    "id": 201,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "俏皮眨眼比划剪刀手甩出亮晶晶的Wink",
+    "prompt_text": "（发来一个俏皮眨眼比划剪刀手甩出亮晶晶的Wink的表情）"
+  },
+  "202": {
+    "id": 202,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴着大墨镜手握麦克风热情开麦高歌",
+    "prompt_text": "（发来一个戴着大墨镜手握麦克风热情开麦高歌的表情）"
+  },
+  "203": {
+    "id": 203,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "两眼水灵灵抱起大西瓜默默吃瓜围观",
+    "prompt_text": "（发来一个两眼水灵灵抱起大西瓜默默吃瓜围观的表情）"
+  },
+  "204": {
+    "id": 204,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "变成人鱼在气泡海底里安静潜水摸鱼",
+    "prompt_text": "（发来一个变成人鱼在气泡海底里安静潜水摸鱼的表情）"
+  },
+  "205": {
+    "id": 205,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "吃了一大口辣面辣到喷火流泪",
+    "prompt_text": "（发来一个吃了一大口辣面辣到喷火流泪的表情）"
+  },
+  "206": {
+    "id": 206,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "背景叠化出沉思的半透明身影陷入深思",
+    "prompt_text": "（发来一个背景叠化出沉思的半透明身影陷入深思的表情）"
+  },
+  "207": {
+    "id": 207,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "挂着黑眼圈硬撑着处理光屏，配字「在做了」",
+    "prompt_text": "（发来一个挂着黑眼圈硬撑着处理光屏，配字「在做了」的表情）"
+  },
+  "208": {
+    "id": 208,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "食指轻贴唇边眼神温柔比出「嘘」的手势",
+    "prompt_text": "（发来一个食指轻贴唇边眼神温柔比出「嘘」的手势的表情）"
+  },
+  "209": {
+    "id": 209,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "脸颊涨红气呼呼抱着手臂傲娇哼了一声",
+    "prompt_text": "（发来一个脸颊涨红气呼呼抱着手臂傲娇哼了一声的表情）"
+  },
+  "210": {
+    "id": 210,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "小心翼翼捧着可爱马卡龙满眼幸福微笑",
+    "prompt_text": "（发来一个小心翼翼捧着可爱马卡龙满眼幸福微笑的表情）"
+  },
+  "211": {
+    "id": 211,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "发现大事眼睛一亮突然立起感叹号表示「有瓜」",
+    "prompt_text": "（发来一个发现大事眼睛一亮突然立起感叹号表示「有瓜」的表情）"
+  },
+  "212": {
+    "id": 212,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "端着一大碗色香味俱全的美食夸赞「好好次」",
+    "prompt_text": "（发来一个端着一大碗色香味俱全的美食夸赞「好好次」的表情）"
+  },
+  "213": {
+    "id": 213,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "邪魅一笑双眼发光故意露出吓人的恐怖表情",
+    "prompt_text": "（发来一个邪魅一笑双眼发光故意露出吓人的恐怖表情的表情）"
+  },
+  "214": {
+    "id": 214,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "下巴微抬闭眼叉腰一脸洋洋得意",
+    "prompt_text": "（发来一个下巴微抬闭眼叉腰一脸洋洋得意的表情）"
+  },
+  "215": {
+    "id": 215,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "气势汹汹挥舞着拳头一路奔来助阵",
+    "prompt_text": "（发来一个气势汹汹挥舞着拳头一路奔来助阵的表情）"
+  },
+  "216": {
+    "id": 216,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "得意地拍拍胸脯信心十足说「看我的」",
+    "prompt_text": "（发来一个得意地拍拍胸脯信心十足说「看我的」的表情）"
+  },
+  "217": {
+    "id": 217,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着大勺开开心心地站在锅边煮咖喱",
+    "prompt_text": "（发来一个拿着大勺开开心心地站在锅边煮咖喱的表情）"
+  },
+  "218": {
+    "id": 218,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "五体投地趴在地上急得流汗求救",
+    "prompt_text": "（发来一个五体投地趴在地上急得流汗求救的动图表情）"
+  },
+  "219": {
+    "id": 219,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "眨眼自信叉腰摆出轻松手势「小菜一碟！」",
+    "prompt_text": "（发来一个眨眼自信叉腰摆出轻松手势「小菜一碟！」的动图表情）"
+  },
+  "220": {
+    "id": 220,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "哼着小调悠闲叼着棒棒糖彻底开摆",
+    "prompt_text": "（发来一个哼着小调悠闲叼着棒棒糖彻底开摆的表情）"
+  },
+  "221": {
+    "id": 221,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "双眼无神瘫坐在电脑桌前疲惫加班",
+    "prompt_text": "（发来一个双眼无神瘫坐在电脑桌前疲惫加班的表情）"
+  },
+  "222": {
+    "id": 222,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着空钱包垂头丧气眼神呆滞失落",
+    "prompt_text": "（发来一个拿着空钱包垂头丧气眼神呆滞失落的表情）"
+  },
+  "223": {
+    "id": 223,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "托着腮百无聊赖地盯着桌面放空",
+    "prompt_text": "（发来一个托着腮百无聊赖地盯着桌面放空的表情）"
+  },
+  "224": {
+    "id": 224,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "欢呼着伸起懒腰元气宣布「下班！」",
+    "prompt_text": "（发来一个欢呼着伸起懒腰元气宣布「下班！」的表情）"
+  },
+  "225": {
+    "id": 225,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "趴在桌沿悄悄探出半张小脸，配字「探头」",
+    "prompt_text": "（发来一个趴在桌沿悄悄探出半张小脸，配字「探头」的表情）"
+  },
+  "226": {
+    "id": 226,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抱着小熊在星星月亮下盖好被子甜睡「晚安」",
+    "prompt_text": "（发来一个抱着小熊在星星月亮下盖好被子甜睡「晚安」的表情）"
+  },
+  "227": {
+    "id": 227,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着相机两眼闪着期待的星光盯着这边",
+    "prompt_text": "（发来一个拿着相机两眼闪着期待的星光盯着这边的表情）"
+  },
+  "228": {
+    "id": 228,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "笑眯眯挥手道别，配字「Bye」",
+    "prompt_text": "（发来一个笑眯眯挥手道别，配字「Bye」的表情）"
+  },
+  "229": {
+    "id": 229,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "把整张大脸贴到屏幕上露出灿烂大笑",
+    "prompt_text": "（发来一个把整张大脸贴到屏幕上露出灿烂大笑的表情）"
+  },
+  "230": {
+    "id": 230,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "双手抱胸撅起小嘴有点小别扭",
+    "prompt_text": "（发来一个双手抱胸撅起小嘴有点小别扭的表情）"
+  },
+  "231": {
+    "id": 231,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "高举双手两眼弯成月牙大喊「好耶！」",
+    "prompt_text": "（发来一个高举双手两眼弯成月牙大喊「好耶！」的表情）"
+  },
+  "232": {
+    "id": 232,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眯起笑眼露出无比和善礼貌的假笑",
+    "prompt_text": "（发来一个眯起笑眼露出无比和善礼貌的假笑的表情）"
+  },
+  "233": {
+    "id": 233,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿起试管烧杯双眼发亮沉迷科研做实验",
+    "prompt_text": "（发来一个拿起试管烧杯双眼发亮沉迷科研做实验的表情）"
+  },
+  "234": {
+    "id": 234,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "对着满黑板密密麻麻的公式彻底宕机分析不出来",
+    "prompt_text": "（发来一个对着满黑板密密麻麻的公式彻底宕机分析不出来的表情）"
+  },
+  "235": {
+    "id": 235,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "手指轻抵下巴冷静看着公式认真推导分析",
+    "prompt_text": "（发来一个手指轻抵下巴冷静看着公式认真推导分析的表情）"
+  },
+  "236": {
+    "id": 236,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闭眼开心得闪闪发光露出十分满意的表情",
+    "prompt_text": "（发来一个闭眼开心得闪闪发光露出十分满意的表情的表情）"
+  },
+  "237": {
+    "id": 237,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "高举红色「福」字剪纸眨眼送福「福到好运到」",
+    "prompt_text": "（发来一个高举红色「福」字剪纸眨眼送福「福到好运到」的表情）"
+  },
+  "238": {
+    "id": 238,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "张开兜袋眼睛发亮满怀期待讨要红包",
+    "prompt_text": "（发来一个张开兜袋眼睛发亮满怀期待讨要红包的表情）"
+  },
+  "239": {
+    "id": 239,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "扒着墙角水灵灵探出脑袋问「在吗？」",
+    "prompt_text": "（发来一个扒着墙角水灵灵探出脑袋问「在吗？」的表情）"
+  },
+  "240": {
+    "id": 240,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "元气敬礼举手干脆回应，配字「收到！」",
+    "prompt_text": "（发来一个元气敬礼举手干脆回应，配字「收到！」的表情）"
+  },
+  "241": {
+    "id": 241,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "看着手里的九连环发愁冒黑线，配字「好难哦…」",
+    "prompt_text": "（发来一个看着手里的九连环发愁冒黑线，配字「好难哦…」的表情）"
+  },
+  "242": {
+    "id": 242,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "乖乖低下头委屈老实地缩成一团，配字「已老实」",
+    "prompt_text": "（发来一个乖乖低下头委屈老实地缩成一团，配字「已老实」的表情）"
+  },
+  "243": {
+    "id": 243,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "财神扮相戴墨镜撒金币，祝贺财源广进",
+    "prompt_text": "（发来一个财神扮相戴墨镜撒金币，祝贺财源广进的表情）"
+  },
+  "244": {
+    "id": 244,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "撸起袖子拎起工具架势十足喊「放马过来」",
+    "prompt_text": "（发来一个撸起袖子拎起工具架势十足喊「放马过来」的表情）"
+  },
+  "245": {
+    "id": 245,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闲适捧着茶盘和茶杯温婉品茗喝茶",
+    "prompt_text": "（发来一个闲适捧着茶盘和茶杯温婉品茗喝茶的表情）"
+  },
+  "246": {
+    "id": 246,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "低头微笑拿着针线优雅地做刺绣",
+    "prompt_text": "（发来一个低头微笑拿着针线优雅地做刺绣的表情）"
+  },
+  "247": {
+    "id": 247,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "突然推开大门闪亮登场送上大礼",
+    "prompt_text": "（发来一个突然推开大门闪亮登场送上大礼的表情）"
+  },
+  "248": {
+    "id": 248,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "趴在桌上拿着彩笔认真涂鸦画小蛇",
+    "prompt_text": "（发来一个趴在桌上拿着彩笔认真涂鸦画小蛇的表情）"
+  },
+  "249": {
+    "id": 249,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "吓得跳起大惊失色，冒出大感叹号",
+    "prompt_text": "（发来一个吓得跳起大惊失色，冒出大感叹号的表情）"
+  },
+  "250": {
+    "id": 250,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "挥舞着金黄拉拉队花球卖力打call加油",
+    "prompt_text": "（发来一个挥舞着金黄拉拉队花球卖力打call加油的表情）"
+  },
+  "251": {
+    "id": 251,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "悄悄眨眼卖萌吐舌比心试图萌混过关",
+    "prompt_text": "（发来一个悄悄眨眼卖萌吐舌比心试图萌混过关的表情）"
+  },
+  "252": {
+    "id": 252,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "左右手各捧着一块披萨开心大口吃货",
+    "prompt_text": "（发来一个左右手各捧着一块披萨开心大口吃货的表情）"
+  },
+  "253": {
+    "id": 253,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "骑着亮黄色小电驴潇洒开溜下班",
+    "prompt_text": "（发来一个骑着亮黄色小电驴潇洒开溜下班的表情）"
+  },
+  "254": {
+    "id": 254,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "压低眼神冷笑指向屏幕「找到你了」",
+    "prompt_text": "（发来一个压低眼神冷笑指向屏幕「找到你了」的表情）"
+  },
+  "255": {
+    "id": 255,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "捂嘴偷笑眯起眼睛一脸小得意",
+    "prompt_text": "（发来一个捂嘴偷笑眯起眼睛一脸小得意的动图表情）"
+  },
+  "256": {
+    "id": 256,
+    "emotion": "喜爱",
+    "is_animated": true,
+    "visual_desc": "眨眼微笑用手指比出粉色亮闪闪的爱心",
+    "prompt_text": "（发来一个眨眼微笑用手指比出粉色亮闪闪的爱心的动图表情）"
+  },
+  "257": {
+    "id": 257,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "抱着小鱼闭眼蹭来蹭去惬意摸鱼",
+    "prompt_text": "（发来一个抱着小鱼闭眼蹭来蹭去惬意摸鱼的动图表情）"
+  },
+  "258": {
+    "id": 258,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "歪头坏笑朝屏幕伸出手指戳一戳",
+    "prompt_text": "（发来一个歪头坏笑朝屏幕伸出手指戳一戳的动图表情）"
+  },
+  "259": {
+    "id": 259,
+    "emotion": "难过",
+    "is_animated": true,
+    "visual_desc": "撇嘴掉出两大颗眼泪委屈大哭",
+    "prompt_text": "（发来一个撇嘴掉出两大颗眼泪委屈大哭的动图表情）"
+  },
+  "260": {
+    "id": 260,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "别过头一脸无语冒出黑线翻白眼",
+    "prompt_text": "（发来一个别过头一脸无语冒出黑线翻白眼的表情）"
+  },
+  "261": {
+    "id": 261,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "默默端来一小盘布丁轻轻递出「给你」",
+    "prompt_text": "（发来一个默默端来一小盘布丁轻轻递出「给你」的表情）"
+  },
+  "262": {
+    "id": 262,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "紧皱眉头捂着额头满脸写着头疼",
+    "prompt_text": "（发来一个紧皱眉头捂着额头满脸写着头疼的表情）"
+  },
+  "263": {
+    "id": 263,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "背景阴沉抬头直勾勾盯着你发出无声威胁",
+    "prompt_text": "（发来一个背景阴沉抬头直勾勾盯着你发出无声威胁的表情）"
+  },
+  "264": {
+    "id": 264,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "伸出小手仰头指向天上飞过的纸飞机",
+    "prompt_text": "（发来一个伸出小手仰头指向天上飞过的纸飞机的表情）"
+  },
+  "265": {
+    "id": 265,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "从大礼盒里钻出来端着生日蛋糕祝生日快乐",
+    "prompt_text": "（发来一个从大礼盒里钻出来端着生日蛋糕祝生日快乐的表情）"
+  },
+  "266": {
+    "id": 266,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "微笑着温柔递出一束花表达心意",
+    "prompt_text": "（发来一个微笑着温柔递出一束花表达心意的表情）"
+  },
+  "267": {
+    "id": 267,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "脸红闭眼贴住对方的肩头温柔蹭蹭贴贴",
+    "prompt_text": "（发来一个脸红闭眼贴住对方的肩头温柔蹭蹭贴贴的表情）"
+  },
+  "268": {
+    "id": 268,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "挥拳热血加油打气，配字闽南语「爱bia呷诶吖」，意为爱拼才会赢",
+    "prompt_text": "（发来一个挥拳热血加油打气，配字闽南语「爱bia呷诶吖」，意为爱拼才会赢的表情）"
+  },
+  "269": {
+    "id": 269,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "擦着汗挥手致歉，配字闽南语「歹势」，意为不好意思",
+    "prompt_text": "（发来一个擦着汗挥手致歉，配字闽南语「歹势」，意为不好意思的表情）"
+  },
+  "270": {
+    "id": 270,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "兴奋竖起双大拇指点赞，配字闽南语「水啦！」，意为太棒了",
+    "prompt_text": "（发来一个兴奋竖起双大拇指点赞，配字闽南语「水啦！」，意为太棒了的表情）"
+  },
+  "271": {
+    "id": 271,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "气鼓鼓鼓起腮帮叉腰，配字闽南语「恰北北」撒娇耍横",
+    "prompt_text": "（发来一个气鼓鼓鼓起腮帮叉腰，配字闽南语「恰北北」撒娇耍横的表情）"
+  },
+  "272": {
+    "id": 272,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "张开双臂灿烂大笑欢迎，配字「欢喜」",
+    "prompt_text": "（发来一个张开双臂灿烂大笑欢迎，配字「欢喜」的表情）"
+  },
+  "273": {
+    "id": 273,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "元气挥手热情招揽邀约，配字闽南语「来七桃」，意为来玩呀",
+    "prompt_text": "（发来一个元气挥手热情招揽邀约，配字闽南语「来七桃」，意为来玩呀的表情）"
+  },
+  "274": {
+    "id": 274,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "弯眼微笑挥手温和打招呼，配字谐音「鲤好」问好",
+    "prompt_text": "（发来一个弯眼微笑挥手温和打招呼，配字谐音「鲤好」问好的表情）"
+  },
+  "275": {
+    "id": 275,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "睁大眼一脸呆萌不知所措，配字「??虾米??」，意为什么",
+    "prompt_text": "（发来一个睁大眼一脸呆萌不知所措，配字「??虾米??」，意为什么的表情）"
+  },
+  "276": {
+    "id": 276,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "端着红酒杯微眯双眼优雅举杯致意",
+    "prompt_text": "（发来一个端着红酒杯微眯双眼优雅举杯致意的动图表情）"
+  },
+  "277": {
+    "id": 277,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "挂着大汗滴露出尴尬礼貌的微笑表示无语",
+    "prompt_text": "（发来一个挂着大汗滴露出尴尬礼貌的微笑表示无语的动图表情）"
+  },
+  "278": {
+    "id": 278,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "抬手点开虚拟光屏冷静示意「稍等一下」",
+    "prompt_text": "（发来一个抬手点开虚拟光屏冷静示意「稍等一下」的动图表情）"
+  },
+  "279": {
+    "id": 279,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "整张脸笼罩在阴影里气氛骤冷当场黑脸",
+    "prompt_text": "（发来一个整张脸笼罩在阴影里气氛骤冷当场黑脸的动图表情）"
+  },
+  "280": {
+    "id": 280,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "眨眼用手指轻抵嘴唇温柔示意「嘘」",
+    "prompt_text": "（发来一个眨眼用手指轻抵嘴唇温柔示意「嘘」的动图表情）"
+  },
+  "281": {
+    "id": 281,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "抱起胡萝卜咔嚓咔嚓咬着围观看戏",
+    "prompt_text": "（发来一个抱起胡萝卜咔嚓咔嚓咬着围观看戏的表情）"
+  },
+  "282": {
+    "id": 282,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "整个人在地上转着蚊香眼晕倒瘫软",
+    "prompt_text": "（发来一个整个人在地上转着蚊香眼晕倒瘫软的表情）"
+  },
+  "283": {
+    "id": 283,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "气到头顶两边直冒蒸汽鼓起圆滚滚的脸生气",
+    "prompt_text": "（发来一个气到头顶两边直冒蒸汽鼓起圆滚滚的脸生气的表情）"
+  },
+  "284": {
+    "id": 284,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "戴着鸭舌帽弯眼露齿温暖开怀大笑",
+    "prompt_text": "（发来一个戴着鸭舌帽弯眼露齿温暖开怀大笑的表情）"
+  },
+  "285": {
+    "id": 285,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闪耀金色星光帅气伸手指点亮登场",
+    "prompt_text": "（发来一个闪耀金色星光帅气伸手指点亮登场的表情）"
+  },
+  "286": {
+    "id": 286,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "套上兜帽面无表情默默盯着屏幕继续加班",
+    "prompt_text": "（发来一个套上兜帽面无表情默默盯着屏幕继续加班的表情）"
+  },
+  "287": {
+    "id": 287,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "突然受到惊吓吓得连同身旁小宠物一起炸毛",
+    "prompt_text": "（发来一个突然受到惊吓吓得连同身旁小宠物一起炸毛的表情）"
+  },
+  "288": {
+    "id": 288,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "套上兜帽默默啃起大西瓜认真吃瓜看戏",
+    "prompt_text": "（发来一个套上兜帽默默啃起大西瓜认真吃瓜看戏的表情）"
+  },
+  "289": {
+    "id": 289,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "累到趴地翻白眼灵魂都要飘出窍了",
+    "prompt_text": "（发来一个累到趴地翻白眼灵魂都要飘出窍了的表情）"
+  },
+  "290": {
+    "id": 290,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "慌张拿着小手帕不停擦掉额头巨汗",
+    "prompt_text": "（发来一个慌张拿着小手帕不停擦掉额头巨汗的表情）"
+  },
+  "291": {
+    "id": 291,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴上像素风黑墨镜闪亮炫酷耍帅",
+    "prompt_text": "（发来一个戴上像素风黑墨镜闪亮炫酷耍帅的表情）"
+  },
+  "292": {
+    "id": 292,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "两眼闪星左右手拿满烤肉串疯狂开吃夸好吃",
+    "prompt_text": "（发来一个两眼闪星左右手拿满烤肉串疯狂开吃夸好吃的表情）"
+  },
+  "293": {
+    "id": 293,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "端着热腾腾的小锅盛一勺料理温柔喂你「你吃」",
+    "prompt_text": "（发来一个端着热腾腾的小锅盛一勺料理温柔喂你「你吃」的表情）"
+  },
+  "294": {
+    "id": 294,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "可怜巴巴捧着空碗望眼欲穿问「饭呢」",
+    "prompt_text": "（发来一个可怜巴巴捧着空碗望眼欲穿问「饭呢」的表情）"
+  },
+  "295": {
+    "id": 295,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眨眼打了个响指飒爽拍板「成交！」",
+    "prompt_text": "（发来一个眨眼打了个响指飒爽拍板「成交！」的表情）"
+  },
+  "296": {
+    "id": 296,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "尴尬搓手流汗不好意思地陪笑",
+    "prompt_text": "（发来一个尴尬搓手流汗不好意思地陪笑的表情）"
+  },
+  "297": {
+    "id": 297,
+    "emotion": "震惊",
+    "is_animated": false,
+    "visual_desc": "竖起食指偏头冒出问号懵懂发问「为什么？」",
+    "prompt_text": "（发来一个竖起食指偏头冒出问号懵懂发问「为什么？」的表情）"
+  },
+  "298": {
+    "id": 298,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴着墨镜优雅挥手给烤鸡撒上一撮灵魂盐花",
+    "prompt_text": "（发来一个戴着墨镜优雅挥手给烤鸡撒上一撮灵魂盐花的表情）"
+  },
+  "299": {
+    "id": 299,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "咬下一口红彤彤的冰糖葫芦香甜满足",
+    "prompt_text": "（发来一个咬下一口红彤彤的冰糖葫芦香甜满足的表情）"
+  },
+  "300": {
+    "id": 300,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "捂嘴打哈欠眼皮打架迷糊犯困",
+    "prompt_text": "（发来一个捂嘴打哈欠眼皮打架迷糊犯困的表情）"
+  },
+  "301": {
+    "id": 301,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "举起复古小相机对准前方「咔嚓」拍照留念",
+    "prompt_text": "（发来一个举起复古小相机对准前方「咔嚓」拍照留念的表情）"
+  },
+  "302": {
+    "id": 302,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "盖着软绵绵的被子闭眼香甜熟睡，配字「ZZ」",
+    "prompt_text": "（发来一个盖着软绵绵的被子闭眼香甜熟睡，配字「ZZ」的表情）"
+  },
+  "303": {
+    "id": 303,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "站在大纸飞机上举着相机迎风愉快遨游",
+    "prompt_text": "（发来一个站在大纸飞机上举着相机迎风愉快遨游的表情）"
+  },
+  "304": {
+    "id": 304,
+    "emotion": "难过",
+    "is_animated": false,
+    "visual_desc": "戴着格纹帽疲惫闭眼呼出一口叹气",
+    "prompt_text": "（发来一个戴着格纹帽疲惫闭眼呼出一口叹气的表情）"
+  },
+  "305": {
+    "id": 305,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "单手托腮歪头认真仔细思考",
+    "prompt_text": "（发来一个单手托腮歪头认真仔细思考的表情）"
+  },
+  "306": {
+    "id": 306,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "裹着厚毯子捧书悄悄从书边露眼偷看",
+    "prompt_text": "（发来一个裹着厚毯子捧书悄悄从书边露眼偷看的表情）"
+  },
+  "307": {
+    "id": 307,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "瞪着亮晶晶的琥珀色大眼睛满脸好奇凑近看",
+    "prompt_text": "（发来一个瞪着亮晶晶的琥珀色大眼睛满脸好奇凑近看的表情）"
+  },
+  "308": {
+    "id": 308,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "端着平底锅淡定翻炒着活蹦乱跳的大螃蟹/鱿鱼",
+    "prompt_text": "（发来一个端着平底锅淡定翻炒着活蹦乱跳的大螃蟹/鱿鱼的表情）"
+  },
+  "309": {
+    "id": 309,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "用勺子拿着蛋糕奶油画着小圆饼调侃「画饼」",
+    "prompt_text": "（发来一个用勺子拿着蛋糕奶油画着小圆饼调侃「画饼」的表情）"
+  },
+  "310": {
+    "id": 310,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "整个人泡在热腾腾的大茶杯里惬意泡茶放松",
+    "prompt_text": "（发来一个整个人泡在热腾腾的大茶杯里惬意泡茶放松的表情）"
+  },
+  "311": {
+    "id": 311,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "微笑着用小勺从锅里盛起热粥递出",
+    "prompt_text": "（发来一个微笑着用小勺从锅里盛起热粥递出的表情）"
+  },
+  "312": {
+    "id": 312,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "背后剧烈爆炸火光冲天却墨镜不倒帅气不回头",
+    "prompt_text": "（发来一个背后剧烈爆炸火光冲天却墨镜不倒帅气不回头的表情）"
+  },
+  "313": {
+    "id": 313,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "吐出淡淡烟雾神情冷酷吹散灰烬潇洒酷炫",
+    "prompt_text": "（发来一个吐出淡淡烟雾神情冷酷吹散灰烬潇洒酷炫的表情）"
+  },
+  "314": {
+    "id": 314,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "帅气扶正礼帽转身背影燃着余烬华丽退场",
+    "prompt_text": "（发来一个帅气扶正礼帽转身背影燃着余烬华丽退场的表情）"
+  },
+  "315": {
+    "id": 315,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抬起帽檐指着前方酷酷地说「开始表演」",
+    "prompt_text": "（发来一个抬起帽檐指着前方酷酷地说「开始表演」的表情）"
+  },
+  "316": {
+    "id": 316,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "闭眼笑眯眯高举一朵娇艳红玫瑰送花示好",
+    "prompt_text": "（发来一个闭眼笑眯眯高举一朵娇艳红玫瑰送花示好的动图表情）"
+  },
+  "317": {
+    "id": 317,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "脸涨得通红气鼓鼓别过脸去闷头生闷气",
+    "prompt_text": "（发来一个脸涨得通红气鼓鼓别过脸去闷头生闷气的动图表情）"
+  },
+  "318": {
+    "id": 318,
+    "emotion": "难过",
+    "is_animated": true,
+    "visual_desc": "低着头对对小手泛红着眼眶委屈巴巴",
+    "prompt_text": "（发来一个低着头对对小手泛红着眼眶委屈巴巴的动图表情）"
+  },
+  "319": {
+    "id": 319,
+    "emotion": "思考",
+    "is_animated": true,
+    "visual_desc": "头顶转起加载圈歪头眼神发直认真思考",
+    "prompt_text": "（发来一个头顶转起加载圈歪头眼神发直认真思考的动图表情）"
+  },
+  "320": {
+    "id": 320,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "主动凑过去轻轻亲了一口脸颊，冒出爱心",
+    "prompt_text": "（发来一个主动凑过去轻轻亲了一口脸颊，冒出爱心的动图表情）"
+  },
+  "321": {
+    "id": 321,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "穿着黑色小绵羊连体睡衣瘫趴着放空发呆",
+    "prompt_text": "（发来一个穿着黑色小绵羊连体睡衣瘫趴着放空发呆的表情）"
+  },
+  "322": {
+    "id": 322,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着电吉他突然瞳孔一震冒出大感叹号「嗯！」",
+    "prompt_text": "（发来一个拿着电吉他突然瞳孔一震冒出大感叹号「嗯！」的表情）"
+  },
+  "323": {
+    "id": 323,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "拿着电吉他突然疑惑挑眉冒出大问号「嗯？」",
+    "prompt_text": "（发来一个拿着电吉他突然疑惑挑眉冒出大问号「嗯？」的表情）"
+  },
+  "324": {
+    "id": 324,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "陶醉地摇头晃脑享受节拍「真正的音乐」",
+    "prompt_text": "（发来一个陶醉地摇头晃脑享受节拍「真正的音乐」的表情）"
+  },
+  "325": {
+    "id": 325,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "捂住耳朵背过身和黑猫一起表示拒绝聆听",
+    "prompt_text": "（发来一个捂住耳朵背过身和黑猫一起表示拒绝聆听的表情）"
+  },
+  "326": {
+    "id": 326,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "伸手递来一只毛茸茸黑猫让你带上一起走",
+    "prompt_text": "（发来一个伸手递来一只毛茸茸黑猫让你带上一起走的表情）"
+  },
+  "327": {
+    "id": 327,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "头也不回地转身大步跨向绿色安全出口图标「告辞」",
+    "prompt_text": "（发来一个头也不回地转身大步跨向绿色安全出口图标「告辞」的表情）"
+  },
+  "328": {
+    "id": 328,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "张嘴惊慌挥手发出一声可爱抗议「嗷」",
+    "prompt_text": "（发来一个张嘴惊慌挥手发出一声可爱抗议「嗷」的表情）"
+  },
+  "329": {
+    "id": 329,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闭眼撇嘴轻轻发出小声撒娇或不满的「唔」",
+    "prompt_text": "（发来一个闭眼撇嘴轻轻发出小声撒娇或不满的「唔」的表情）"
+  },
+  "330": {
+    "id": 330,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "撑起小阳伞用手遮住刺眼阳光微微眯眼",
+    "prompt_text": "（发来一个撑起小阳伞用手遮住刺眼阳光微微眯眼的表情）"
+  },
+  "331": {
+    "id": 331,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抓着花伞随风轻盈漂浮起来仿佛蝴蝶飞",
+    "prompt_text": "（发来一个抓着花伞随风轻盈漂浮起来仿佛蝴蝶飞的表情）"
+  },
+  "332": {
+    "id": 332,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "微笑提裙在蓝蝴蝶环绕中优雅起舞",
+    "prompt_text": "（发来一个微笑提裙在蓝蝴蝶环绕中优雅起舞的表情）"
+  },
+  "333": {
+    "id": 333,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "在共同的雨伞下回头轻牵衣袖温柔邀约「一起走」",
+    "prompt_text": "（发来一个在共同的雨伞下回头轻牵衣袖温柔邀约「一起走」的表情）"
+  },
+  "334": {
+    "id": 334,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "推眼镜拿起笔神情专注低头飞快记笔记",
+    "prompt_text": "（发来一个推眼镜拿起笔神情专注低头飞快记笔记的表情）"
+  },
+  "335": {
+    "id": 335,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "双手合十闭眼泛起金光虔诚默默祈祷",
+    "prompt_text": "（发来一个双手合十闭眼泛起金光虔诚默默祈祷的表情）"
+  },
+  "336": {
+    "id": 336,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "举起大号望远镜全神贯注吃瓜张望「让我看看」",
+    "prompt_text": "（发来一个举起大号望远镜全神贯注吃瓜张望「让我看看」的表情）"
+  },
+  "337": {
+    "id": 337,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "吓得推着眼镜瞳孔颤抖满头冒汗震撼不已",
+    "prompt_text": "（发来一个吓得推着眼镜瞳孔颤抖满头冒汗震撼不已的表情）"
+  },
+  "338": {
+    "id": 338,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "挑眉自信一笑稳稳竖起大拇指点赞",
+    "prompt_text": "（发来一个挑眉自信一笑稳稳竖起大拇指点赞的表情）"
+  },
+  "339": {
+    "id": 339,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "手指前方手里捏着游戏手柄热情邀约「一起玩！」",
+    "prompt_text": "（发来一个手指前方手里捏着游戏手柄热情邀约「一起玩！」的表情）"
+  },
+  "340": {
+    "id": 340,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "双手一摊红包漫天飞舞霸气招财「来财」",
+    "prompt_text": "（发来一个双手一摊红包漫天飞舞霸气招财「来财」的表情）"
+  },
+  "341": {
+    "id": 341,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "伸手托住飞来的小鸟眼神平静无比专注",
+    "prompt_text": "（发来一个伸手托住飞来的小鸟眼神平静无比专注的表情）"
+  },
+  "342": {
+    "id": 342,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "举起双手亮出「精彩」二字欢呼喝彩",
+    "prompt_text": "（发来一个举起双手亮出「精彩」二字欢呼喝彩的表情）"
+  },
+  "343": {
+    "id": 343,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "扒着门缝脸上泛红露出坏笑悄悄探头进来",
+    "prompt_text": "（发来一个扒着门缝脸上泛红露出坏笑悄悄探头进来的表情）"
+  },
+  "344": {
+    "id": 344,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "调皮回眸招手奔跑挑衅「来追我啊」",
+    "prompt_text": "（发来一个调皮回眸招手奔跑挑衅「来追我啊」的表情）"
+  },
+  "345": {
+    "id": 345,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "捂住小嘴睁大眼睛流露出吃惊「难道说……」",
+    "prompt_text": "（发来一个捂住小嘴睁大眼睛流露出吃惊「难道说……」的表情）"
+  },
+  "346": {
+    "id": 346,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "惊恐抱紧铁盾挡在身前颤抖喊「你不要过来…」",
+    "prompt_text": "（发来一个惊恐抱紧铁盾挡在身前颤抖喊「你不要过来…」的表情）"
+  },
+  "347": {
+    "id": 347,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "站在线索板前手指向你冷静推演「这是我的理论」",
+    "prompt_text": "（发来一个站在线索板前手指向你冷静推演「这是我的理论」的表情）"
+  },
+  "348": {
+    "id": 348,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "贴近镜头眯眼灿烂大笑嘻嘻闹腾",
+    "prompt_text": "（发来一个贴近镜头眯眼灿烂大笑嘻嘻闹腾的表情）"
+  },
+  "349": {
+    "id": 349,
+    "emotion": "难过",
+    "is_animated": false,
+    "visual_desc": "贴近镜头紧闭双眼皱起眉头呜呜嚎叫",
+    "prompt_text": "（发来一个贴近镜头紧闭双眼皱起眉头呜呜嚎叫的表情）"
+  },
+  "350": {
+    "id": 350,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "捧着金元宝趴在玩具小马上，配字「马上躺赢」",
+    "prompt_text": "（发来一个捧着金元宝趴在玩具小马上，配字「马上躺赢」的表情）"
+  },
+  "351": {
+    "id": 351,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "单膝跪地风度翩翩举起大钻戒和玫瑰，配字「嫁给我」",
+    "prompt_text": "（发来一个单膝跪地风度翩翩举起大钻戒和玫瑰，配字「嫁给我」的表情）"
+  },
+  "352": {
+    "id": 352,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "披着纯白头纱脸红满怀爱意双手捧脸，配字「我愿意」",
+    "prompt_text": "（发来一个披着纯白头纱脸红满怀爱意双手捧脸，配字「我愿意」的表情）"
+  },
+  "353": {
+    "id": 353,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "喜极而泣稳稳捧住大颗红心，配字「收获幸福」",
+    "prompt_text": "（发来一个喜极而泣稳稳捧住大颗红心，配字「收获幸福」的表情）"
+  },
+  "354": {
+    "id": 354,
+    "emotion": "开心",
+    "is_animated": false,
+    "visual_desc": "举起大酒坛豪爽碰杯大笑，配字「干杯！」",
+    "prompt_text": "（发来一个举起大酒坛豪爽碰杯大笑，配字「干杯！」的表情）"
+  },
+  "355": {
+    "id": 355,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "大方伸手递出大红包，配字「拿去吧」",
+    "prompt_text": "（发来一个大方伸手递出大红包，配字「拿去吧」的表情）"
+  },
+  "356": {
+    "id": 356,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "端起小碗偷笑乖巧夹菜，配字「我吃一点」",
+    "prompt_text": "（发来一个端起小碗偷笑乖巧夹菜，配字「我吃一点」的表情）"
+  },
+  "357": {
+    "id": 357,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "两眼放光守在热气腾腾的火锅前开动，配字「吃火锅」",
+    "prompt_text": "（发来一个两眼放光守在热气腾腾的火锅前开动，配字「吃火锅」的表情）"
+  },
+  "358": {
+    "id": 358,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "双臂抱胸别过头鼓起嘴傲娇哼了一声",
+    "prompt_text": "（发来一个双臂抱胸别过头鼓起嘴傲娇哼了一声的动图表情）"
+  },
+  "359": {
+    "id": 359,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "抓着脸颊泪汪汪崩溃抓狂不知所措",
+    "prompt_text": "（发来一个抓着脸颊泪汪汪崩溃抓狂不知所措的动图表情）"
+  },
+  "360": {
+    "id": 360,
+    "emotion": "赞同",
+    "is_animated": true,
+    "visual_desc": "眨眼微笑干脆竖起大拇指点赞夸奖",
+    "prompt_text": "（发来一个眨眼微笑干脆竖起大拇指点赞夸奖的动图表情）"
+  },
+  "361": {
+    "id": 361,
+    "emotion": "日常",
+    "is_animated": true,
+    "visual_desc": "耸耸肩眯起笑眼露出一副「那当然」的得意神情",
+    "prompt_text": "（发来一个耸耸肩眯起笑眼露出一副「那当然」的得意神情的动图表情）"
+  },
+  "362": {
+    "id": 362,
+    "emotion": "开心",
+    "is_animated": true,
+    "visual_desc": "捂嘴指着前面眯眼毫不掩饰地坏笑嘲笑",
+    "prompt_text": "（发来一个捂嘴指着前面眯眼毫不掩饰地坏笑嘲笑的动图表情）"
+  },
+  "363": {
+    "id": 363,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "开心地高高举起绿色「√」号牌肯定「对的」",
+    "prompt_text": "（发来一个开心地高高举起绿色「√」号牌肯定「对的」的表情）"
+  },
+  "364": {
+    "id": 364,
+    "emotion": "赞同",
+    "is_animated": false,
+    "visual_desc": "顶着怒火高高举起红色「×」号牌否定「不对」",
+    "prompt_text": "（发来一个顶着怒火高高举起红色「×」号牌否定「不对」的表情）"
+  },
+  "365": {
+    "id": 365,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眯眼笑着用双手举着白牌俏皮卖力安利求支持",
+    "prompt_text": "（发来一个眯眼笑着用双手举着白牌俏皮卖力安利求支持的表情）"
+  },
+  "366": {
+    "id": 366,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "瞪圆金棕色大眼睛惊讶凑近发问「难道说？」",
+    "prompt_text": "（发来一个瞪圆金棕色大眼睛惊讶凑近发问「难道说？」的表情）"
+  },
+  "367": {
+    "id": 367,
+    "emotion": "喜爱",
+    "is_animated": false,
+    "visual_desc": "戴着小红花歪头比耶眨眼元气卖萌",
+    "prompt_text": "（发来一个戴着小红花歪头比耶眨眼元气卖萌的表情）"
+  },
+  "368": {
+    "id": 368,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴着大草帽墨镜脚踏冲浪板帅气破浪冲浪",
+    "prompt_text": "（发来一个戴着大草帽墨镜脚踏冲浪板帅气破浪冲浪的表情）"
+  },
+  "369": {
+    "id": 369,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "双手抱胸憋红脸蛋气呼呼哼着赌气",
+    "prompt_text": "（发来一个双手抱胸憋红脸蛋气呼呼哼着赌气的表情）"
+  },
+  "370": {
+    "id": 370,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴着墨镜躺在海滩椅上吹着海风惬意度假",
+    "prompt_text": "（发来一个戴着墨镜躺在海滩椅上吹着海风惬意度假的表情）"
+  },
+  "371": {
+    "id": 371,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "掏出绳索一甩直接把人套住往回拽，配字「抓走」",
+    "prompt_text": "（发来一个掏出绳索一甩直接把人套住往回拽，配字「抓走」的表情）"
+  },
+  "372": {
+    "id": 372,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "闭上一只眼嘟嘴送出一颗粉红爱心飞吻",
+    "prompt_text": "（发来一个闭上一只眼嘟嘴送出一颗粉红爱心飞吻的表情）"
+  },
+  "373": {
+    "id": 373,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "举起一把小螺丝刀眼神危险盯住你，配字「我真得好好修理你了」",
+    "prompt_text": "（发来一个举起一把小螺丝刀眼神危险盯住你，配字「我真得好好修理你了」的表情）"
+  },
+  "374": {
+    "id": 374,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "抓着熊猫玩偶一脸嚣张威胁警告，配字「反了你」",
+    "prompt_text": "（发来一个抓着熊猫玩偶一脸嚣张威胁警告，配字「反了你」的表情）"
+  },
+  "375": {
+    "id": 375,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "眯着笑眼抱着光屏刷小视频看得津津有味",
+    "prompt_text": "（发来一个眯着笑眼抱着光屏刷小视频看得津津有味的表情）"
+  },
+  "376": {
+    "id": 376,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "怀里抱着小熊猫星星眼满怀期待看着前方",
+    "prompt_text": "（发来一个怀里抱着小熊猫星星眼满怀期待看着前方的表情）"
+  },
+  "377": {
+    "id": 377,
+    "emotion": "生气",
+    "is_animated": false,
+    "visual_desc": "帽檐下微微泛红撇嘴轻哼傲娇扭头",
+    "prompt_text": "（发来一个帽檐下微微泛红撇嘴轻哼傲娇扭头的表情）"
+  },
+  "378": {
+    "id": 378,
+    "emotion": "思考",
+    "is_animated": false,
+    "visual_desc": "独自站在蓝调窗前抬头静静看着窗外深思",
+    "prompt_text": "（发来一个独自站在蓝调窗前抬头静静看着窗外深思的表情）"
+  },
+  "379": {
+    "id": 379,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "戴着大魔女帽温柔抬手微笑道别「再见」",
+    "prompt_text": "（发来一个戴着大魔女帽温柔抬手微笑道别「再见」的表情）"
+  },
+  "380": {
+    "id": 380,
+    "emotion": "日常",
+    "is_animated": false,
+    "visual_desc": "轻闭左眼比出手势温柔吹出一连串爱心飞吻",
+    "prompt_text": "（发来一个轻闭左眼比出手势温柔吹出一连串爱心飞吻的表情）"
+  }
+}

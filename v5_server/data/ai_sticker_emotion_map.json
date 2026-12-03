@@ -7,7 +7,9 @@
     "emotion_tag": "赞同",
     "icon": "10000",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "2": {
     "id": 2,
@@ -17,7 +19,9 @@
     "emotion_tag": "赞同",
     "icon": "10001",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "3": {
     "id": 3,
@@ -27,7 +31,9 @@
     "emotion_tag": "难过",
     "icon": "10002",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "4": {
     "id": 4,
@@ -37,7 +43,9 @@
     "emotion_tag": "震惊",
     "icon": "10003",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "5": {
     "id": 5,
@@ -47,7 +55,9 @@
     "emotion_tag": "震惊",
     "icon": "10004",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "6": {
     "id": 6,
@@ -57,7 +67,9 @@
     "emotion_tag": "日常",
     "icon": "10005",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "7": {
     "id": 7,
@@ -67,7 +79,9 @@
     "emotion_tag": "难过",
     "icon": "10006",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "8": {
     "id": 8,
@@ -77,7 +91,9 @@
     "emotion_tag": "思考",
     "icon": "10007",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "9": {
     "id": 9,
@@ -87,7 +103,9 @@
     "emotion_tag": "日常",
     "icon": "10008",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "10": {
     "id": 10,
@@ -97,7 +115,9 @@
     "emotion_tag": "日常",
     "icon": "10009",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "11": {
     "id": 11,
@@ -107,7 +127,9 @@
     "emotion_tag": "生气",
     "icon": "10010",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "12": {
     "id": 12,
@@ -117,7 +139,9 @@
     "emotion_tag": "日常",
     "icon": "10011",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "13": {
     "id": 13,
@@ -127,7 +151,9 @@
     "emotion_tag": "日常",
     "icon": "10012",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "14": {
     "id": 14,
@@ -137,7 +163,9 @@
     "emotion_tag": "日常",
     "icon": "10013",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "15": {
     "id": 15,
@@ -147,7 +175,9 @@
     "emotion_tag": "日常",
     "icon": "10014",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "16": {
     "id": 16,
@@ -157,7 +187,9 @@
     "emotion_tag": "日常",
     "icon": "10015",
     "category": 1,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "17": {
     "id": 17,
@@ -167,7 +199,9 @@
     "emotion_tag": "日常",
     "icon": "10016",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "18": {
     "id": 18,
@@ -177,7 +211,9 @@
     "emotion_tag": "日常",
     "icon": "10017",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "19": {
     "id": 19,
@@ -187,7 +223,9 @@
     "emotion_tag": "日常",
     "icon": "10018",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "20": {
     "id": 20,
@@ -197,7 +235,9 @@
     "emotion_tag": "难过",
     "icon": "10019",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "21": {
     "id": 21,
@@ -207,7 +247,9 @@
     "emotion_tag": "日常",
     "icon": "10020",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "22": {
     "id": 22,
@@ -217,7 +259,9 @@
     "emotion_tag": "日常",
     "icon": "10021",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "23": {
     "id": 23,
@@ -227,7 +271,9 @@
     "emotion_tag": "日常",
     "icon": "10022",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "24": {
     "id": 24,
@@ -237,7 +283,9 @@
     "emotion_tag": "日常",
     "icon": "10023",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "25": {
     "id": 25,
@@ -247,7 +295,9 @@
     "emotion_tag": "日常",
     "icon": "10024",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "26": {
     "id": 26,
@@ -257,7 +307,9 @@
     "emotion_tag": "日常",
     "icon": "10025",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "27": {
     "id": 27,
@@ -267,7 +319,9 @@
     "emotion_tag": "日常",
     "icon": "10026",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "28": {
     "id": 28,
@@ -277,7 +331,9 @@
     "emotion_tag": "日常",
     "icon": "10027",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "29": {
     "id": 29,
@@ -287,7 +343,9 @@
     "emotion_tag": "难过",
     "icon": "10028",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "30": {
     "id": 30,
@@ -297,7 +355,9 @@
     "emotion_tag": "日常",
     "icon": "10029",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "31": {
     "id": 31,
@@ -307,7 +367,9 @@
     "emotion_tag": "日常",
     "icon": "10030",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "32": {
     "id": 32,
@@ -317,7 +379,9 @@
     "emotion_tag": "震惊",
     "icon": "10031",
     "category": 2,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "33": {
     "id": 33,
@@ -327,7 +391,9 @@
     "emotion_tag": "日常",
     "icon": "10032",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "34": {
     "id": 34,
@@ -337,7 +403,9 @@
     "emotion_tag": "日常",
     "icon": "10033",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "35": {
     "id": 35,
@@ -347,7 +415,9 @@
     "emotion_tag": "日常",
     "icon": "10034",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "36": {
     "id": 36,
@@ -357,7 +427,9 @@
     "emotion_tag": "日常",
     "icon": "10035",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "37": {
     "id": 37,
@@ -367,7 +439,9 @@
     "emotion_tag": "开心",
     "icon": "10036",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "38": {
     "id": 38,
@@ -377,7 +451,9 @@
     "emotion_tag": "日常",
     "icon": "10037",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "39": {
     "id": 39,
@@ -387,7 +463,9 @@
     "emotion_tag": "开心",
     "icon": "10038",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "40": {
     "id": 40,
@@ -397,7 +475,9 @@
     "emotion_tag": "日常",
     "icon": "10039",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "41": {
     "id": 41,
@@ -407,7 +487,9 @@
     "emotion_tag": "喜爱",
     "icon": "10040",
     "category": 3,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "42": {
     "id": 42,
@@ -417,7 +499,9 @@
     "emotion_tag": "日常",
     "icon": "10041",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "43": {
     "id": 43,
@@ -427,7 +511,9 @@
     "emotion_tag": "日常",
     "icon": "10042",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "44": {
     "id": 44,
@@ -437,7 +523,9 @@
     "emotion_tag": "生气",
     "icon": "10043",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "45": {
     "id": 45,
@@ -447,7 +535,9 @@
     "emotion_tag": "日常",
     "icon": "10044",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "46": {
     "id": 46,
@@ -457,7 +547,9 @@
     "emotion_tag": "日常",
     "icon": "10045",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "47": {
     "id": 47,
@@ -467,7 +559,9 @@
     "emotion_tag": "日常",
     "icon": "10046",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "48": {
     "id": 48,
@@ -477,7 +571,9 @@
     "emotion_tag": "日常",
     "icon": "10047",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "49": {
     "id": 49,
@@ -487,7 +583,9 @@
     "emotion_tag": "日常",
     "icon": "10048",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "50": {
     "id": 50,
@@ -497,7 +595,9 @@
     "emotion_tag": "开心",
     "icon": "10049",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "51": {
     "id": 51,
@@ -507,7 +607,9 @@
     "emotion_tag": "思考",
     "icon": "10050",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "52": {
     "id": 52,
@@ -517,7 +619,9 @@
     "emotion_tag": "日常",
     "icon": "10051",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "53": {
     "id": 53,
@@ -527,7 +631,9 @@
     "emotion_tag": "日常",
     "icon": "10052",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "54": {
     "id": 54,
@@ -537,7 +643,9 @@
     "emotion_tag": "日常",
     "icon": "10053",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "55": {
     "id": 55,
@@ -547,7 +655,9 @@
     "emotion_tag": "开心",
     "icon": "10054",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "56": {
     "id": 56,
@@ -557,7 +667,9 @@
     "emotion_tag": "日常",
     "icon": "10055",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "57": {
     "id": 57,
@@ -567,7 +679,9 @@
     "emotion_tag": "日常",
     "icon": "10056",
     "category": 4,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "58": {
     "id": 58,
@@ -577,7 +691,9 @@
     "emotion_tag": "日常",
     "icon": "10057",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "59": {
     "id": 59,
@@ -587,7 +703,9 @@
     "emotion_tag": "日常",
     "icon": "10058",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "60": {
     "id": 60,
@@ -597,7 +715,9 @@
     "emotion_tag": "日常",
     "icon": "10059",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "61": {
     "id": 61,
@@ -607,7 +727,9 @@
     "emotion_tag": "日常",
     "icon": "10060",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "62": {
     "id": 62,
@@ -617,7 +739,9 @@
     "emotion_tag": "日常",
     "icon": "10061",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "63": {
     "id": 63,
@@ -627,7 +751,9 @@
     "emotion_tag": "日常",
     "icon": "10062",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "64": {
     "id": 64,
@@ -637,7 +763,9 @@
     "emotion_tag": "日常",
     "icon": "10063",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "65": {
     "id": 65,
@@ -647,7 +775,9 @@
     "emotion_tag": "日常",
     "icon": "10064",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "66": {
     "id": 66,
@@ -657,7 +787,9 @@
     "emotion_tag": "日常",
     "icon": "10065",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "67": {
     "id": 67,
@@ -667,7 +799,9 @@
     "emotion_tag": "日常",
     "icon": "10066",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "68": {
     "id": 68,
@@ -677,7 +811,9 @@
     "emotion_tag": "日常",
     "icon": "10067",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "69": {
     "id": 69,
@@ -687,7 +823,9 @@
     "emotion_tag": "日常",
     "icon": "10068",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "70": {
     "id": 70,
@@ -697,7 +835,9 @@
     "emotion_tag": "日常",
     "icon": "10069",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "71": {
     "id": 71,
@@ -707,7 +847,9 @@
     "emotion_tag": "日常",
     "icon": "10070",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "72": {
     "id": 72,
@@ -717,7 +859,9 @@
     "emotion_tag": "日常",
     "icon": "10071",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "73": {
     "id": 73,
@@ -727,7 +871,9 @@
     "emotion_tag": "日常",
     "icon": "10072",
     "category": 5,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "74": {
     "id": 74,
@@ -737,7 +883,9 @@
     "emotion_tag": "日常",
     "icon": "10073",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "75": {
     "id": 75,
@@ -747,7 +895,9 @@
     "emotion_tag": "日常",
     "icon": "10074",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "76": {
     "id": 76,
@@ -757,7 +907,9 @@
     "emotion_tag": "喜爱",
     "icon": "10075",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "77": {
     "id": 77,
@@ -767,7 +919,9 @@
     "emotion_tag": "日常",
     "icon": "10076",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "78": {
     "id": 78,
@@ -777,7 +931,9 @@
     "emotion_tag": "日常",
     "icon": "10077",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "79": {
     "id": 79,
@@ -787,7 +943,9 @@
     "emotion_tag": "开心",
     "icon": "10078",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "80": {
     "id": 80,
@@ -797,7 +955,9 @@
     "emotion_tag": "日常",
     "icon": "10079",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "81": {
     "id": 81,
@@ -807,7 +967,9 @@
     "emotion_tag": "喜爱",
     "icon": "10080",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "82": {
     "id": 82,
@@ -817,7 +979,9 @@
     "emotion_tag": "日常",
     "icon": "10081",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "83": {
     "id": 83,
@@ -827,7 +991,9 @@
     "emotion_tag": "日常",
     "icon": "10082",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "84": {
     "id": 84,
@@ -837,7 +1003,9 @@
     "emotion_tag": "震惊",
     "icon": "10083",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "85": {
     "id": 85,
@@ -847,7 +1015,9 @@
     "emotion_tag": "日常",
     "icon": "10084",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "86": {
     "id": 86,
@@ -857,7 +1027,9 @@
     "emotion_tag": "日常",
     "icon": "10085",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "87": {
     "id": 87,
@@ -867,7 +1039,9 @@
     "emotion_tag": "日常",
     "icon": "10086",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "88": {
     "id": 88,
@@ -877,7 +1051,9 @@
     "emotion_tag": "日常",
     "icon": "10087",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "89": {
     "id": 89,
@@ -887,7 +1063,9 @@
     "emotion_tag": "日常",
     "icon": "10088",
     "category": 6,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "90": {
     "id": 90,
@@ -897,7 +1075,9 @@
     "emotion_tag": "日常",
     "icon": "10089",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "91": {
     "id": 91,
@@ -907,7 +1087,9 @@
     "emotion_tag": "日常",
     "icon": "10090",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "92": {
     "id": 92,
@@ -917,7 +1099,9 @@
     "emotion_tag": "日常",
     "icon": "10091",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "93": {
     "id": 93,
@@ -927,7 +1111,9 @@
     "emotion_tag": "日常",
     "icon": "10092",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "94": {
     "id": 94,
@@ -937,7 +1123,9 @@
     "emotion_tag": "日常",
     "icon": "10093",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "95": {
     "id": 95,
@@ -947,7 +1135,9 @@
     "emotion_tag": "日常",
     "icon": "10094",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "96": {
     "id": 96,
@@ -957,7 +1147,9 @@
     "emotion_tag": "赞同",
     "icon": "10095",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "97": {
     "id": 97,
@@ -967,7 +1159,9 @@
     "emotion_tag": "日常",
     "icon": "10096",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "98": {
     "id": 98,
@@ -977,7 +1171,9 @@
     "emotion_tag": "日常",
     "icon": "10097",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "99": {
     "id": 99,
@@ -987,7 +1183,9 @@
     "emotion_tag": "日常",
     "icon": "10098",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "100": {
     "id": 100,
@@ -997,7 +1195,9 @@
     "emotion_tag": "日常",
     "icon": "10099",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "101": {
     "id": 101,
@@ -1007,7 +1207,9 @@
     "emotion_tag": "生气",
     "icon": "10100",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "102": {
     "id": 102,
@@ -1017,7 +1219,9 @@
     "emotion_tag": "日常",
     "icon": "10101",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "103": {
     "id": 103,
@@ -1027,7 +1231,9 @@
     "emotion_tag": "赞同",
     "icon": "10102",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "104": {
     "id": 104,
@@ -1037,7 +1243,9 @@
     "emotion_tag": "日常",
     "icon": "10103",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "105": {
     "id": 105,
@@ -1047,7 +1255,9 @@
     "emotion_tag": "日常",
     "icon": "10104",
     "category": 7,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "106": {
     "id": 106,
@@ -1057,7 +1267,9 @@
     "emotion_tag": "日常",
     "icon": "10105",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "107": {
     "id": 107,
@@ -1067,7 +1279,9 @@
     "emotion_tag": "日常",
     "icon": "10106",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "108": {
     "id": 108,
@@ -1077,7 +1291,9 @@
     "emotion_tag": "日常",
     "icon": "10107",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "109": {
     "id": 109,
@@ -1087,7 +1303,9 @@
     "emotion_tag": "日常",
     "icon": "10108",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "110": {
     "id": 110,
@@ -1097,7 +1315,9 @@
     "emotion_tag": "日常",
     "icon": "10109",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "111": {
     "id": 111,
@@ -1107,7 +1327,9 @@
     "emotion_tag": "日常",
     "icon": "10110",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "112": {
     "id": 112,
@@ -1117,7 +1339,9 @@
     "emotion_tag": "日常",
     "icon": "10111",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "113": {
     "id": 113,
@@ -1127,7 +1351,9 @@
     "emotion_tag": "日常",
     "icon": "10112",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "114": {
     "id": 114,
@@ -1137,7 +1363,9 @@
     "emotion_tag": "生气",
     "icon": "10113",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "115": {
     "id": 115,
@@ -1147,7 +1375,9 @@
     "emotion_tag": "日常",
     "icon": "10114",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "116": {
     "id": 116,
@@ -1157,7 +1387,9 @@
     "emotion_tag": "日常",
     "icon": "10115",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "117": {
     "id": 117,
@@ -1167,7 +1399,9 @@
     "emotion_tag": "日常",
     "icon": "10116",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "118": {
     "id": 118,
@@ -1177,7 +1411,9 @@
     "emotion_tag": "日常",
     "icon": "10117",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "119": {
     "id": 119,
@@ -1187,7 +1423,9 @@
     "emotion_tag": "日常",
     "icon": "10118",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "120": {
     "id": 120,
@@ -1197,7 +1435,9 @@
     "emotion_tag": "日常",
     "icon": "10119",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "121": {
     "id": 121,
@@ -1207,7 +1447,9 @@
     "emotion_tag": "日常",
     "icon": "10120",
     "category": 8,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "122": {
     "id": 122,
@@ -1217,7 +1459,9 @@
     "emotion_tag": "赞同",
     "icon": "10121",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "123": {
     "id": 123,
@@ -1227,7 +1471,9 @@
     "emotion_tag": "日常",
     "icon": "10122",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "124": {
     "id": 124,
@@ -1237,7 +1483,9 @@
     "emotion_tag": "日常",
     "icon": "10123",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "125": {
     "id": 125,
@@ -1247,7 +1495,9 @@
     "emotion_tag": "日常",
     "icon": "10124",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "126": {
     "id": 126,
@@ -1257,7 +1507,9 @@
     "emotion_tag": "日常",
     "icon": "10125",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "127": {
     "id": 127,
@@ -1267,7 +1519,9 @@
     "emotion_tag": "日常",
     "icon": "10126",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "128": {
     "id": 128,
@@ -1277,7 +1531,9 @@
     "emotion_tag": "开心",
     "icon": "10127",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "129": {
     "id": 129,
@@ -1287,7 +1543,9 @@
     "emotion_tag": "日常",
     "icon": "10128",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "130": {
     "id": 130,
@@ -1297,7 +1555,9 @@
     "emotion_tag": "日常",
     "icon": "10129",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "131": {
     "id": 131,
@@ -1307,7 +1567,9 @@
     "emotion_tag": "喜爱",
     "icon": "10130",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "132": {
     "id": 132,
@@ -1317,7 +1579,9 @@
     "emotion_tag": "日常",
     "icon": "10131",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "133": {
     "id": 133,
@@ -1327,7 +1591,9 @@
     "emotion_tag": "日常",
     "icon": "10132",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "134": {
     "id": 134,
@@ -1337,7 +1603,9 @@
     "emotion_tag": "日常",
     "icon": "10133",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "135": {
     "id": 135,
@@ -1347,7 +1615,9 @@
     "emotion_tag": "生气",
     "icon": "10134",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "136": {
     "id": 136,
@@ -1357,7 +1627,9 @@
     "emotion_tag": "日常",
     "icon": "10135",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "137": {
     "id": 137,
@@ -1367,7 +1639,9 @@
     "emotion_tag": "开心",
     "icon": "10136",
     "category": 9,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "138": {
     "id": 138,
@@ -1377,7 +1651,9 @@
     "emotion_tag": "难过",
     "icon": "DynamicSticker/1076_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "139": {
     "id": 139,
@@ -1387,7 +1663,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1076_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "140": {
     "id": 140,
@@ -1397,7 +1675,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1076_03",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "141": {
     "id": 141,
@@ -1407,7 +1687,9 @@
     "emotion_tag": "赞同",
     "icon": "DynamicSticker/1076_04",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "142": {
     "id": 142,
@@ -1417,7 +1699,9 @@
     "emotion_tag": "生气",
     "icon": "DynamicSticker/1076_05",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "143": {
     "id": 143,
@@ -1427,7 +1711,9 @@
     "emotion_tag": "日常",
     "icon": "10142",
     "category": 11,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "145": {
     "id": 145,
@@ -1437,7 +1723,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1060_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "146": {
     "id": 146,
@@ -1447,7 +1735,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1060_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "147": {
     "id": 147,
@@ -1457,7 +1747,9 @@
     "emotion_tag": "思考",
     "icon": "DynamicSticker/1061_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "148": {
     "id": 148,
@@ -1467,7 +1759,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1061_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "149": {
     "id": 149,
@@ -1477,7 +1771,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1097_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "150": {
     "id": 150,
@@ -1487,7 +1783,9 @@
     "emotion_tag": "难过",
     "icon": "DynamicSticker/1097_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "151": {
     "id": 151,
@@ -1497,7 +1795,9 @@
     "emotion_tag": "日常",
     "icon": "10151",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "152": {
     "id": 152,
@@ -1507,7 +1807,9 @@
     "emotion_tag": "日常",
     "icon": "10152",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "153": {
     "id": 153,
@@ -1517,7 +1819,9 @@
     "emotion_tag": "日常",
     "icon": "10153",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "154": {
     "id": 154,
@@ -1527,7 +1831,9 @@
     "emotion_tag": "日常",
     "icon": "10154",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "155": {
     "id": 155,
@@ -1537,7 +1843,9 @@
     "emotion_tag": "日常",
     "icon": "10155",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "156": {
     "id": 156,
@@ -1547,7 +1855,9 @@
     "emotion_tag": "赞同",
     "icon": "10156",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "157": {
     "id": 157,
@@ -1557,7 +1867,9 @@
     "emotion_tag": "日常",
     "icon": "10157",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "158": {
     "id": 158,
@@ -1567,7 +1879,9 @@
     "emotion_tag": "喜爱",
     "icon": "10158",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "159": {
     "id": 159,
@@ -1577,7 +1891,9 @@
     "emotion_tag": "日常",
     "icon": "10159",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "160": {
     "id": 160,
@@ -1587,7 +1903,9 @@
     "emotion_tag": "日常",
     "icon": "10160",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "161": {
     "id": 161,
@@ -1597,7 +1915,9 @@
     "emotion_tag": "生气",
     "icon": "10161",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "162": {
     "id": 162,
@@ -1607,7 +1927,9 @@
     "emotion_tag": "日常",
     "icon": "10162",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "163": {
     "id": 163,
@@ -1617,7 +1939,9 @@
     "emotion_tag": "开心",
     "icon": "10163",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "164": {
     "id": 164,
@@ -1627,7 +1951,9 @@
     "emotion_tag": "开心",
     "icon": "10164",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "165": {
     "id": 165,
@@ -1637,7 +1963,9 @@
     "emotion_tag": "日常",
     "icon": "10165",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "166": {
     "id": 166,
@@ -1647,7 +1975,9 @@
     "emotion_tag": "日常",
     "icon": "10166",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "167": {
     "id": 167,
@@ -1657,7 +1987,9 @@
     "emotion_tag": "日常",
     "icon": "10167",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "168": {
     "id": 168,
@@ -1667,7 +1999,9 @@
     "emotion_tag": "日常",
     "icon": "10168",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "169": {
     "id": 169,
@@ -1677,7 +2011,9 @@
     "emotion_tag": "日常",
     "icon": "10169",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "170": {
     "id": 170,
@@ -1687,7 +2023,9 @@
     "emotion_tag": "日常",
     "icon": "10170",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "171": {
     "id": 171,
@@ -1697,7 +2035,9 @@
     "emotion_tag": "日常",
     "icon": "10171",
     "category": 13,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "172": {
     "id": 172,
@@ -1707,7 +2047,9 @@
     "emotion_tag": "喜爱",
     "icon": "10172",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "173": {
     "id": 173,
@@ -1717,7 +2059,9 @@
     "emotion_tag": "日常",
     "icon": "10173",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "174": {
     "id": 174,
@@ -1727,7 +2071,9 @@
     "emotion_tag": "日常",
     "icon": "10174",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "175": {
     "id": 175,
@@ -1737,7 +2083,9 @@
     "emotion_tag": "思考",
     "icon": "10175",
     "category": 12,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "176": {
     "id": 176,
@@ -1747,7 +2095,9 @@
     "emotion_tag": "日常",
     "icon": "10176",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "177": {
     "id": 177,
@@ -1757,7 +2107,9 @@
     "emotion_tag": "日常",
     "icon": "10177",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "178": {
     "id": 178,
@@ -1767,7 +2119,9 @@
     "emotion_tag": "难过",
     "icon": "10178",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "179": {
     "id": 179,
@@ -1777,7 +2131,9 @@
     "emotion_tag": "开心",
     "icon": "10179",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "180": {
     "id": 180,
@@ -1787,7 +2143,9 @@
     "emotion_tag": "开心",
     "icon": "10180",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "181": {
     "id": 181,
@@ -1797,7 +2155,9 @@
     "emotion_tag": "开心",
     "icon": "10181",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "182": {
     "id": 182,
@@ -1807,7 +2167,9 @@
     "emotion_tag": "日常",
     "icon": "10182",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "183": {
     "id": 183,
@@ -1817,7 +2179,9 @@
     "emotion_tag": "日常",
     "icon": "10183",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "184": {
     "id": 184,
@@ -1827,7 +2191,9 @@
     "emotion_tag": "喜爱",
     "icon": "10184",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "185": {
     "id": 185,
@@ -1837,7 +2203,9 @@
     "emotion_tag": "日常",
     "icon": "10185",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "186": {
     "id": 186,
@@ -1847,7 +2215,9 @@
     "emotion_tag": "开心",
     "icon": "10186",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "187": {
     "id": 187,
@@ -1857,7 +2227,9 @@
     "emotion_tag": "赞同",
     "icon": "10187",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "188": {
     "id": 188,
@@ -1867,7 +2239,9 @@
     "emotion_tag": "思考",
     "icon": "10188",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "189": {
     "id": 189,
@@ -1877,7 +2251,9 @@
     "emotion_tag": "日常",
     "icon": "10189",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "190": {
     "id": 190,
@@ -1887,7 +2263,9 @@
     "emotion_tag": "日常",
     "icon": "10190",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "191": {
     "id": 191,
@@ -1897,7 +2275,9 @@
     "emotion_tag": "日常",
     "icon": "10191",
     "category": 14,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "192": {
     "id": 192,
@@ -1907,7 +2287,9 @@
     "emotion_tag": "生气",
     "icon": "10192",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "193": {
     "id": 193,
@@ -1917,7 +2299,9 @@
     "emotion_tag": "日常",
     "icon": "10193",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "194": {
     "id": 194,
@@ -1927,7 +2311,9 @@
     "emotion_tag": "日常",
     "icon": "10194",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "195": {
     "id": 195,
@@ -1937,7 +2323,9 @@
     "emotion_tag": "日常",
     "icon": "10195",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "196": {
     "id": 196,
@@ -1947,7 +2335,9 @@
     "emotion_tag": "喜爱",
     "icon": "DynamicSticker/1095_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "197": {
     "id": 197,
@@ -1957,7 +2347,9 @@
     "emotion_tag": "喜爱",
     "icon": "DynamicSticker/1095_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "198": {
     "id": 198,
@@ -1967,7 +2359,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1095_03",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "199": {
     "id": 199,
@@ -1977,7 +2371,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1095_04",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "200": {
     "id": 200,
@@ -1987,7 +2383,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1095_05",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "201": {
     "id": 201,
@@ -1997,7 +2395,9 @@
     "emotion_tag": "日常",
     "icon": "10201",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "202": {
     "id": 202,
@@ -2007,7 +2407,9 @@
     "emotion_tag": "日常",
     "icon": "10202",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "203": {
     "id": 203,
@@ -2017,7 +2419,9 @@
     "emotion_tag": "日常",
     "icon": "10203",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "204": {
     "id": 204,
@@ -2027,7 +2431,9 @@
     "emotion_tag": "日常",
     "icon": "10204",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "205": {
     "id": 205,
@@ -2037,7 +2443,9 @@
     "emotion_tag": "日常",
     "icon": "10205",
     "category": 16,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "206": {
     "id": 206,
@@ -2047,7 +2455,9 @@
     "emotion_tag": "日常",
     "icon": "10206",
     "category": 16,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "207": {
     "id": 207,
@@ -2057,7 +2467,9 @@
     "emotion_tag": "日常",
     "icon": "10207",
     "category": 16,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "208": {
     "id": 208,
@@ -2067,7 +2479,9 @@
     "emotion_tag": "日常",
     "icon": "10208",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "209": {
     "id": 209,
@@ -2077,7 +2491,9 @@
     "emotion_tag": "日常",
     "icon": "10209",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "210": {
     "id": 210,
@@ -2087,7 +2503,9 @@
     "emotion_tag": "日常",
     "icon": "10210",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "211": {
     "id": 211,
@@ -2097,7 +2515,9 @@
     "emotion_tag": "日常",
     "icon": "10211",
     "category": 15,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "212": {
     "id": 212,
@@ -2107,7 +2527,9 @@
     "emotion_tag": "赞同",
     "icon": "10212",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "213": {
     "id": 213,
@@ -2117,7 +2539,9 @@
     "emotion_tag": "震惊",
     "icon": "10213",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "214": {
     "id": 214,
@@ -2127,7 +2551,9 @@
     "emotion_tag": "日常",
     "icon": "10214",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "215": {
     "id": 215,
@@ -2137,7 +2563,9 @@
     "emotion_tag": "日常",
     "icon": "10215",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "216": {
     "id": 216,
@@ -2147,7 +2575,9 @@
     "emotion_tag": "思考",
     "icon": "10216",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "217": {
     "id": 217,
@@ -2157,7 +2587,9 @@
     "emotion_tag": "日常",
     "icon": "10217",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "218": {
     "id": 218,
@@ -2167,7 +2599,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1070_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "219": {
     "id": 219,
@@ -2177,7 +2611,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1070_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "220": {
     "id": 220,
@@ -2187,7 +2623,9 @@
     "emotion_tag": "日常",
     "icon": "10220",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "221": {
     "id": 221,
@@ -2197,7 +2635,9 @@
     "emotion_tag": "日常",
     "icon": "10221",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "222": {
     "id": 222,
@@ -2207,7 +2647,9 @@
     "emotion_tag": "日常",
     "icon": "10222",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "223": {
     "id": 223,
@@ -2217,7 +2659,9 @@
     "emotion_tag": "日常",
     "icon": "10223",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "224": {
     "id": 224,
@@ -2227,7 +2671,9 @@
     "emotion_tag": "日常",
     "icon": "10224",
     "category": 17,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "225": {
     "id": 225,
@@ -2237,7 +2683,9 @@
     "emotion_tag": "思考",
     "icon": "10225",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "226": {
     "id": 226,
@@ -2247,7 +2695,9 @@
     "emotion_tag": "日常",
     "icon": "10226",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "227": {
     "id": 227,
@@ -2257,7 +2707,9 @@
     "emotion_tag": "日常",
     "icon": "10227",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "228": {
     "id": 228,
@@ -2267,7 +2719,9 @@
     "emotion_tag": "日常",
     "icon": "10228",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "229": {
     "id": 229,
@@ -2277,7 +2731,9 @@
     "emotion_tag": "日常",
     "icon": "10229",
     "category": 18,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "230": {
     "id": 230,
@@ -2287,7 +2743,9 @@
     "emotion_tag": "日常",
     "icon": "10230",
     "category": 18,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "231": {
     "id": 231,
@@ -2297,7 +2755,9 @@
     "emotion_tag": "赞同",
     "icon": "10231",
     "category": 18,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "232": {
     "id": 232,
@@ -2307,7 +2767,9 @@
     "emotion_tag": "日常",
     "icon": "10232",
     "category": 18,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "233": {
     "id": 233,
@@ -2317,7 +2779,9 @@
     "emotion_tag": "日常",
     "icon": "10233",
     "category": 18,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "234": {
     "id": 234,
@@ -2327,7 +2791,9 @@
     "emotion_tag": "思考",
     "icon": "10234",
     "category": 18,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "235": {
     "id": 235,
@@ -2337,7 +2803,9 @@
     "emotion_tag": "思考",
     "icon": "10235",
     "category": 18,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "236": {
     "id": 236,
@@ -2347,7 +2815,9 @@
     "emotion_tag": "日常",
     "icon": "10236",
     "category": 18,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "237": {
     "id": 237,
@@ -2357,7 +2827,9 @@
     "emotion_tag": "赞同",
     "icon": "10237",
     "category": 19,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "238": {
     "id": 238,
@@ -2367,7 +2839,9 @@
     "emotion_tag": "日常",
     "icon": "10238",
     "category": 19,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "239": {
     "id": 239,
@@ -2377,7 +2851,9 @@
     "emotion_tag": "日常",
     "icon": "10239",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "240": {
     "id": 240,
@@ -2387,7 +2863,9 @@
     "emotion_tag": "赞同",
     "icon": "10240",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "241": {
     "id": 241,
@@ -2397,7 +2875,9 @@
     "emotion_tag": "赞同",
     "icon": "10241",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "242": {
     "id": 242,
@@ -2407,7 +2887,9 @@
     "emotion_tag": "日常",
     "icon": "10242",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "243": {
     "id": 243,
@@ -2417,7 +2899,9 @@
     "emotion_tag": "日常",
     "icon": "10243",
     "category": 19,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "244": {
     "id": 244,
@@ -2427,7 +2911,9 @@
     "emotion_tag": "日常",
     "icon": "10244",
     "category": 19,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "245": {
     "id": 245,
@@ -2437,7 +2923,9 @@
     "emotion_tag": "日常",
     "icon": "10245",
     "category": 19,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "246": {
     "id": 246,
@@ -2447,7 +2935,9 @@
     "emotion_tag": "日常",
     "icon": "10246",
     "category": 19,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "247": {
     "id": 247,
@@ -2457,7 +2947,9 @@
     "emotion_tag": "日常",
     "icon": "10247",
     "category": 19,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "248": {
     "id": 248,
@@ -2467,7 +2959,9 @@
     "emotion_tag": "日常",
     "icon": "10248",
     "category": 19,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "249": {
     "id": 249,
@@ -2477,7 +2971,9 @@
     "emotion_tag": "震惊",
     "icon": "10249",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "250": {
     "id": 250,
@@ -2487,7 +2983,9 @@
     "emotion_tag": "赞同",
     "icon": "10250",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "251": {
     "id": 251,
@@ -2497,7 +2995,9 @@
     "emotion_tag": "日常",
     "icon": "10251",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "252": {
     "id": 252,
@@ -2507,7 +3007,9 @@
     "emotion_tag": "日常",
     "icon": "10252",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "253": {
     "id": 253,
@@ -2517,7 +3019,9 @@
     "emotion_tag": "日常",
     "icon": "10253",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "254": {
     "id": 254,
@@ -2527,7 +3031,9 @@
     "emotion_tag": "思考",
     "icon": "10254",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "255": {
     "id": 255,
@@ -2537,7 +3043,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1020_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "256": {
     "id": 256,
@@ -2547,7 +3055,9 @@
     "emotion_tag": "喜爱",
     "icon": "DynamicSticker/1020_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "257": {
     "id": 257,
@@ -2557,7 +3067,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1020_03",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "258": {
     "id": 258,
@@ -2567,7 +3079,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1020_04",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "259": {
     "id": 259,
@@ -2577,7 +3091,9 @@
     "emotion_tag": "难过",
     "icon": "DynamicSticker/1020_05",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "260": {
     "id": 260,
@@ -2587,7 +3103,9 @@
     "emotion_tag": "日常",
     "icon": "10260",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "261": {
     "id": 261,
@@ -2597,7 +3115,9 @@
     "emotion_tag": "日常",
     "icon": "10261",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "262": {
     "id": 262,
@@ -2607,7 +3127,9 @@
     "emotion_tag": "日常",
     "icon": "10262",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "263": {
     "id": 263,
@@ -2617,7 +3139,9 @@
     "emotion_tag": "日常",
     "icon": "10263",
     "category": 21,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "264": {
     "id": 264,
@@ -2627,7 +3151,9 @@
     "emotion_tag": "思考",
     "icon": "10264",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "265": {
     "id": 265,
@@ -2637,7 +3163,9 @@
     "emotion_tag": "开心",
     "icon": "10265",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "266": {
     "id": 266,
@@ -2647,7 +3175,9 @@
     "emotion_tag": "日常",
     "icon": "10266",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "267": {
     "id": 267,
@@ -2657,7 +3187,9 @@
     "emotion_tag": "喜爱",
     "icon": "10267",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "268": {
     "id": 268,
@@ -2667,7 +3199,9 @@
     "emotion_tag": "喜爱",
     "icon": "10268",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "269": {
     "id": 269,
@@ -2677,7 +3211,9 @@
     "emotion_tag": "日常",
     "icon": "10269",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "270": {
     "id": 270,
@@ -2687,7 +3223,9 @@
     "emotion_tag": "日常",
     "icon": "10270",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "271": {
     "id": 271,
@@ -2697,7 +3235,9 @@
     "emotion_tag": "日常",
     "icon": "10271",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "272": {
     "id": 272,
@@ -2707,7 +3247,9 @@
     "emotion_tag": "日常",
     "icon": "10272",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "273": {
     "id": 273,
@@ -2717,7 +3259,9 @@
     "emotion_tag": "日常",
     "icon": "10273",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "274": {
     "id": 274,
@@ -2727,7 +3271,9 @@
     "emotion_tag": "赞同",
     "icon": "10274",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "275": {
     "id": 275,
@@ -2737,7 +3283,9 @@
     "emotion_tag": "日常",
     "icon": "10275",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "276": {
     "id": 276,
@@ -2747,7 +3295,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1029_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "277": {
     "id": 277,
@@ -2757,7 +3307,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1029_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "278": {
     "id": 278,
@@ -2767,7 +3319,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1029_03",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "279": {
     "id": 279,
@@ -2777,7 +3331,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1029_04",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "280": {
     "id": 280,
@@ -2787,7 +3343,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1029_05",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "281": {
     "id": 281,
@@ -2797,7 +3355,9 @@
     "emotion_tag": "思考",
     "icon": "10281",
     "category": 25,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "282": {
     "id": 282,
@@ -2807,7 +3367,9 @@
     "emotion_tag": "日常",
     "icon": "10282",
     "category": 25,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "283": {
     "id": 283,
@@ -2817,7 +3379,9 @@
     "emotion_tag": "日常",
     "icon": "10283",
     "category": 25,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "284": {
     "id": 284,
@@ -2827,7 +3391,9 @@
     "emotion_tag": "开心",
     "icon": "10284",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "285": {
     "id": 285,
@@ -2837,7 +3403,9 @@
     "emotion_tag": "日常",
     "icon": "10285",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "286": {
     "id": 286,
@@ -2847,7 +3415,9 @@
     "emotion_tag": "日常",
     "icon": "10286",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "287": {
     "id": 287,
@@ -2857,7 +3427,9 @@
     "emotion_tag": "震惊",
     "icon": "10287",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "288": {
     "id": 288,
@@ -2867,7 +3439,9 @@
     "emotion_tag": "思考",
     "icon": "10288",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "289": {
     "id": 289,
@@ -2877,7 +3451,9 @@
     "emotion_tag": "日常",
     "icon": "10289",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "290": {
     "id": 290,
@@ -2887,7 +3463,9 @@
     "emotion_tag": "震惊",
     "icon": "10290",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "291": {
     "id": 291,
@@ -2897,7 +3475,9 @@
     "emotion_tag": "日常",
     "icon": "10291",
     "category": 22,
-    "type": 1
+    "type": 1,
+    "free": 1,
+    "display_type": 0
   },
   "292": {
     "id": 292,
@@ -2907,7 +3487,9 @@
     "emotion_tag": "赞同",
     "icon": "10292",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "293": {
     "id": 293,
@@ -2917,7 +3499,9 @@
     "emotion_tag": "日常",
     "icon": "10293",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "294": {
     "id": 294,
@@ -2927,7 +3511,9 @@
     "emotion_tag": "日常",
     "icon": "10294",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "295": {
     "id": 295,
@@ -2937,7 +3523,9 @@
     "emotion_tag": "日常",
     "icon": "10295",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "296": {
     "id": 296,
@@ -2947,7 +3535,9 @@
     "emotion_tag": "赞同",
     "icon": "10296",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "297": {
     "id": 297,
@@ -2957,7 +3547,9 @@
     "emotion_tag": "震惊",
     "icon": "10297",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "298": {
     "id": 298,
@@ -2967,7 +3559,9 @@
     "emotion_tag": "日常",
     "icon": "10298",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "299": {
     "id": 299,
@@ -2977,7 +3571,9 @@
     "emotion_tag": "日常",
     "icon": "10299",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "300": {
     "id": 300,
@@ -2987,7 +3583,9 @@
     "emotion_tag": "日常",
     "icon": "10300",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "301": {
     "id": 301,
@@ -2997,7 +3595,9 @@
     "emotion_tag": "日常",
     "icon": "10301",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "302": {
     "id": 302,
@@ -3007,7 +3607,9 @@
     "emotion_tag": "日常",
     "icon": "10302",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "303": {
     "id": 303,
@@ -3017,7 +3619,9 @@
     "emotion_tag": "日常",
     "icon": "10303",
     "category": 20,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "304": {
     "id": 304,
@@ -3027,7 +3631,9 @@
     "emotion_tag": "难过",
     "icon": "10304",
     "category": 23,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 1
   },
   "305": {
     "id": 305,
@@ -3037,7 +3643,9 @@
     "emotion_tag": "思考",
     "icon": "10305",
     "category": 23,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 1
   },
   "306": {
     "id": 306,
@@ -3047,7 +3655,9 @@
     "emotion_tag": "思考",
     "icon": "10306",
     "category": 23,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 1
   },
   "307": {
     "id": 307,
@@ -3057,7 +3667,9 @@
     "emotion_tag": "赞同",
     "icon": "10307",
     "category": 23,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 1
   },
   "308": {
     "id": 308,
@@ -3067,7 +3679,9 @@
     "emotion_tag": "日常",
     "icon": "10308",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "309": {
     "id": 309,
@@ -3077,7 +3691,9 @@
     "emotion_tag": "日常",
     "icon": "10309",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "310": {
     "id": 310,
@@ -3087,7 +3703,9 @@
     "emotion_tag": "日常",
     "icon": "10310",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "311": {
     "id": 311,
@@ -3097,7 +3715,9 @@
     "emotion_tag": "日常",
     "icon": "10311",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "312": {
     "id": 312,
@@ -3107,7 +3727,9 @@
     "emotion_tag": "思考",
     "icon": "10312",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "313": {
     "id": 313,
@@ -3117,7 +3739,9 @@
     "emotion_tag": "日常",
     "icon": "10313",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "314": {
     "id": 314,
@@ -3127,7 +3751,9 @@
     "emotion_tag": "日常",
     "icon": "10314",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "315": {
     "id": 315,
@@ -3137,7 +3763,9 @@
     "emotion_tag": "日常",
     "icon": "10315",
     "category": 24,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "316": {
     "id": 316,
@@ -3147,7 +3775,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1085_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "317": {
     "id": 317,
@@ -3157,7 +3787,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1085_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "318": {
     "id": 318,
@@ -3167,7 +3799,9 @@
     "emotion_tag": "难过",
     "icon": "DynamicSticker/1085_03",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "319": {
     "id": 319,
@@ -3177,7 +3811,9 @@
     "emotion_tag": "思考",
     "icon": "DynamicSticker/1085_04",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "320": {
     "id": 320,
@@ -3187,7 +3823,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1085_05",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "321": {
     "id": 321,
@@ -3197,7 +3835,9 @@
     "emotion_tag": "日常",
     "icon": "10316",
     "category": 25,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "322": {
     "id": 322,
@@ -3207,7 +3847,9 @@
     "emotion_tag": "日常",
     "icon": "10317",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "323": {
     "id": 323,
@@ -3217,7 +3859,9 @@
     "emotion_tag": "日常",
     "icon": "10318",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "324": {
     "id": 324,
@@ -3227,7 +3871,9 @@
     "emotion_tag": "开心",
     "icon": "10319",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "325": {
     "id": 325,
@@ -3237,7 +3883,9 @@
     "emotion_tag": "日常",
     "icon": "10320",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "326": {
     "id": 326,
@@ -3247,7 +3895,9 @@
     "emotion_tag": "日常",
     "icon": "10321",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "327": {
     "id": 327,
@@ -3257,7 +3907,9 @@
     "emotion_tag": "日常",
     "icon": "10322",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "328": {
     "id": 328,
@@ -3267,7 +3919,9 @@
     "emotion_tag": "日常",
     "icon": "10323",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "329": {
     "id": 329,
@@ -3277,7 +3931,9 @@
     "emotion_tag": "日常",
     "icon": "10324",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "330": {
     "id": 330,
@@ -3287,7 +3943,9 @@
     "emotion_tag": "赞同",
     "icon": "10325",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "331": {
     "id": 331,
@@ -3297,7 +3955,9 @@
     "emotion_tag": "日常",
     "icon": "10326",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "332": {
     "id": 332,
@@ -3307,7 +3967,9 @@
     "emotion_tag": "日常",
     "icon": "10327",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "333": {
     "id": 333,
@@ -3317,7 +3979,9 @@
     "emotion_tag": "日常",
     "icon": "10328",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "334": {
     "id": 334,
@@ -3327,7 +3991,9 @@
     "emotion_tag": "日常",
     "icon": "10329",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "335": {
     "id": 335,
@@ -3337,7 +4003,9 @@
     "emotion_tag": "日常",
     "icon": "10330",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "336": {
     "id": 336,
@@ -3347,7 +4015,9 @@
     "emotion_tag": "思考",
     "icon": "10331",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "337": {
     "id": 337,
@@ -3357,7 +4027,9 @@
     "emotion_tag": "日常",
     "icon": "10332",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "338": {
     "id": 338,
@@ -3367,7 +4039,9 @@
     "emotion_tag": "赞同",
     "icon": "10333",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "339": {
     "id": 339,
@@ -3377,7 +4051,9 @@
     "emotion_tag": "日常",
     "icon": "10334",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "340": {
     "id": 340,
@@ -3387,7 +4063,9 @@
     "emotion_tag": "日常",
     "icon": "10335",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "341": {
     "id": 341,
@@ -3397,7 +4075,9 @@
     "emotion_tag": "日常",
     "icon": "10336",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "342": {
     "id": 342,
@@ -3407,7 +4087,9 @@
     "emotion_tag": "日常",
     "icon": "10337",
     "category": 27,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "343": {
     "id": 343,
@@ -3417,7 +4099,9 @@
     "emotion_tag": "日常",
     "icon": "10338",
     "category": 27,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "344": {
     "id": 344,
@@ -3427,7 +4111,9 @@
     "emotion_tag": "日常",
     "icon": "10339",
     "category": 27,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "345": {
     "id": 345,
@@ -3437,7 +4123,9 @@
     "emotion_tag": "日常",
     "icon": "10340",
     "category": 27,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "346": {
     "id": 346,
@@ -3447,7 +4135,9 @@
     "emotion_tag": "日常",
     "icon": "10341",
     "category": 27,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "347": {
     "id": 347,
@@ -3457,7 +4147,9 @@
     "emotion_tag": "日常",
     "icon": "10342",
     "category": 27,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "348": {
     "id": 348,
@@ -3467,7 +4159,9 @@
     "emotion_tag": "日常",
     "icon": "10343",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "349": {
     "id": 349,
@@ -3477,7 +4171,9 @@
     "emotion_tag": "难过",
     "icon": "10344",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "350": {
     "id": 350,
@@ -3487,7 +4183,9 @@
     "emotion_tag": "日常",
     "icon": "10345",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "351": {
     "id": 351,
@@ -3497,7 +4195,9 @@
     "emotion_tag": "日常",
     "icon": "10346",
     "category": 28,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "352": {
     "id": 352,
@@ -3507,7 +4207,9 @@
     "emotion_tag": "日常",
     "icon": "10347",
     "category": 28,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "353": {
     "id": 353,
@@ -3517,7 +4219,9 @@
     "emotion_tag": "日常",
     "icon": "10348",
     "category": 28,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "354": {
     "id": 354,
@@ -3527,7 +4231,9 @@
     "emotion_tag": "开心",
     "icon": "10349",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "355": {
     "id": 355,
@@ -3537,7 +4243,9 @@
     "emotion_tag": "日常",
     "icon": "10350",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "356": {
     "id": 356,
@@ -3547,7 +4255,9 @@
     "emotion_tag": "日常",
     "icon": "10351",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "357": {
     "id": 357,
@@ -3557,7 +4267,9 @@
     "emotion_tag": "日常",
     "icon": "10352",
     "category": 26,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "358": {
     "id": 358,
@@ -3567,7 +4279,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1044_01",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "359": {
     "id": 359,
@@ -3577,7 +4291,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1044_02",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "360": {
     "id": 360,
@@ -3587,7 +4303,9 @@
     "emotion_tag": "赞同",
     "icon": "DynamicSticker/1044_03",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "361": {
     "id": 361,
@@ -3597,7 +4315,9 @@
     "emotion_tag": "日常",
     "icon": "DynamicSticker/1044_04",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "362": {
     "id": 362,
@@ -3607,7 +4327,9 @@
     "emotion_tag": "开心",
     "icon": "DynamicSticker/1044_05",
     "category": 10,
-    "type": 2
+    "type": 2,
+    "free": 0,
+    "display_type": 0
   },
   "363": {
     "id": 363,
@@ -3617,7 +4339,9 @@
     "emotion_tag": "赞同",
     "icon": "10353",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "364": {
     "id": 364,
@@ -3627,7 +4351,9 @@
     "emotion_tag": "赞同",
     "icon": "10354",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "365": {
     "id": 365,
@@ -3637,7 +4363,9 @@
     "emotion_tag": "日常",
     "icon": "10355",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "366": {
     "id": 366,
@@ -3647,7 +4375,9 @@
     "emotion_tag": "日常",
     "icon": "10356",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "367": {
     "id": 367,
@@ -3657,7 +4387,9 @@
     "emotion_tag": "喜爱",
     "icon": "10357",
     "category": 30,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "368": {
     "id": 368,
@@ -3667,7 +4399,9 @@
     "emotion_tag": "日常",
     "icon": "10358",
     "category": 30,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "369": {
     "id": 369,
@@ -3677,7 +4411,9 @@
     "emotion_tag": "日常",
     "icon": "10359",
     "category": 30,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "370": {
     "id": 370,
@@ -3687,7 +4423,9 @@
     "emotion_tag": "日常",
     "icon": "10360",
     "category": 30,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "371": {
     "id": 371,
@@ -3697,7 +4435,9 @@
     "emotion_tag": "日常",
     "icon": "10361",
     "category": 30,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "372": {
     "id": 372,
@@ -3707,7 +4447,9 @@
     "emotion_tag": "日常",
     "icon": "10362",
     "category": 30,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "373": {
     "id": 373,
@@ -3717,7 +4459,9 @@
     "emotion_tag": "日常",
     "icon": "10363",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "374": {
     "id": 374,
@@ -3727,7 +4471,9 @@
     "emotion_tag": "日常",
     "icon": "10364",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "375": {
     "id": 375,
@@ -3737,7 +4483,9 @@
     "emotion_tag": "日常",
     "icon": "10365",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "376": {
     "id": 376,
@@ -3747,7 +4495,9 @@
     "emotion_tag": "日常",
     "icon": "10366",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "377": {
     "id": 377,
@@ -3757,7 +4507,9 @@
     "emotion_tag": "生气",
     "icon": "10367",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "378": {
     "id": 378,
@@ -3767,7 +4519,9 @@
     "emotion_tag": "思考",
     "icon": "10368",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "379": {
     "id": 379,
@@ -3777,7 +4531,9 @@
     "emotion_tag": "日常",
     "icon": "10369",
     "category": 29,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   },
   "380": {
     "id": 380,
@@ -3787,6 +4543,8 @@
     "emotion_tag": "日常",
     "icon": "10370",
     "category": 28,
-    "type": 1
+    "type": 1,
+    "free": 0,
+    "display_type": 0
   }
 }

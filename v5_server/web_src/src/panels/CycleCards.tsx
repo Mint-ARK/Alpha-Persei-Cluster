@@ -3,6 +3,7 @@ import { Button, Card, Chip, Modal } from '@heroui/react'
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import { Section } from '../components/kit'
 import { fetchCycles, resetCycle, type CycleCardData, type CycleKind, type CycleRow } from '../lib/api'
+import { toast } from '../lib/toast'
 
 const labels: Record<CycleKind, string> = {
   daily: '每日任务',
@@ -79,9 +80,15 @@ export default function CycleCards({ uid }: { uid: number }) {
     try {
       const next = card ? (await resetCycle(uid, kind, card.token)).data : (await fetchCycles(uid, kind)).data[0]
       setCards((previous) => ({ ...previous, [kind]: next }))
-      if (card) setFeedback(`${labels[kind]}已重置，下次自动刷新时间照旧。`)
+      if (card) {
+        const msg = `${labels[kind]}已重置，下次自动刷新时间照旧。`
+        setFeedback(msg)
+        toast.success(msg)
+      }
     } catch (cause) {
-      setError(`${labels[kind]}：${(cause as Error).message}`)
+      const errMsg = `${labels[kind]}：${(cause as Error).message}`
+      setError(errMsg)
+      toast.danger(errMsg)
     } finally {
       setBusy(null)
       setConfirm(null)

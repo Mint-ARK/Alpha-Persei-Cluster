@@ -1408,6 +1408,7 @@ CREATE TABLE IF NOT EXISTS hero (
     skill_intensify TEXT,
     battle_using_skin INTEGER,
     clear_times INTEGER,
+    clear_mission_list TEXT,
     unlock INTEGER,
     equip_slot TEXT,
     module_level INTEGER,
@@ -2218,8 +2219,23 @@ CREATE TABLE IF NOT EXISTS regression (              -- sc_62019 回归活动抽
     uid INTEGER PRIMARY KEY,
     other_sign INTEGER DEFAULT 0,
     draw_over_sign INTEGER DEFAULT 0,
-    update_ts INTEGER DEFAULT 0
-, "received_sign_list" TEXT DEFAULT '[]', "find_time" INTEGER DEFAULT 0);
+    update_ts INTEGER DEFAULT 0,
+    received_sign_list TEXT DEFAULT '[]',
+    find_time INTEGER DEFAULT 0,
+    end_ts INTEGER DEFAULT 0,
+    return_vs_id INTEGER DEFAULT 0,
+    return_level INTEGER DEFAULT 0,
+    mul_times INTEGER DEFAULT 0,
+    receive_sign_index INTEGER DEFAULT 0,
+    left_day INTEGER DEFAULT 0,
+    open_draw_sign INTEGER DEFAULT 0,
+    pic_sign INTEGER DEFAULT 0,
+    discount_json TEXT DEFAULT NULL,
+    task_snapshot TEXT DEFAULT '[]',
+    task_state_end_ts INTEGER DEFAULT 0,
+    last_sign_credit_day INTEGER DEFAULT 0,
+    captured_at INTEGER DEFAULT 0
+);
 
 -- 表: reserve_team
 CREATE TABLE IF NOT EXISTS reserve_team (            -- sc_63005 预备编队（含芯片）

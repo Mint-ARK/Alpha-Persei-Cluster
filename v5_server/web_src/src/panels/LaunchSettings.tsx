@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Button, Card, Chip, FieldError, Input, Label, ListBox, Modal, Select, TextField } from '@heroui/react'
 import { Copy, RefreshCw, RotateCcw, Save } from 'lucide-react'
 import { PageHeader, PlainSwitch, Section } from '../components/kit'
-import { fetchLaunchConfig, fetchPaySwitch, saveLaunchConfig, setPaySwitch,
-  type LaunchConfigData, type LaunchOptions, type PaySwitchData } from '../lib/api'
+import { fetchLaunchConfig, fetchPaySwitch, inspectClientInstallation, saveLaunchConfig, setPaySwitch,
+  type ClientInstallation, type LaunchConfigData, type LaunchOptions, type PaySwitchData } from '../lib/api'
 import { buildLaunchArguments, formatLaunchCommand, type LaunchShell } from '../lib/launchCommand'
 import { useServer } from '../lib/serverContext'
+import { toast } from '../lib/toast'
 
 const ports = [
   ['https_port', 'SDK / HTTPS 端口', 1],
@@ -23,7 +24,7 @@ const labels: Record<keyof LaunchOptions, string> = {
   https_port: 'SDK / HTTPS', http_port: 'HTTP', web_bind: 'Web 监听地址',
   gw_port: '网关起点', game_port: '游戏 TCP', battle_port: '战斗 UDP',
   host_ip: '对外发布 IPv4', dns: '内置 DNS', dns_upstream: 'DNS 上游',
-  cdn_mode: 'CDN 模式', db_path: '启动存档', client_assets_dir: 'PC 客户端资源路径',
+  cdn_mode: 'CDN 模式', db_path: '启动存档', client_assets_dir: 'PC 游戏安装目录',
   log_level: '日志级别', replay_enabled: '全流程重放', replay_path: '重放素材',
 }
 const keys = Object.keys(labels) as (keyof LaunchOptions)[]
@@ -106,6 +107,7 @@ export default function LaunchSettings() {
   const [confirm, setConfirm] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [clientInstallations, setClientInstallations] = useState<ClientInstallation[]>([])
 
   function replace(config: LaunchConfigData) {
     if (!config.active || !Array.isArray(config.dns_upstream)) {
@@ -115,6 +117,7 @@ export default function LaunchSettings() {
     setDraft(config)
     setPortText({})
     setUpstream(config.dns_upstream.join(', '))
+    setClientInstallations([])
   }
 
   async function load() {
@@ -179,10 +182,14 @@ export default function LaunchSettings() {
       const patch = Object.fromEntries(changed.map((key) => [key, form[key]]))
       const response = await saveLaunchConfig({ ...patch, restart })
       replace(response.data)
-      setMessage(restart ? '重启请求已发出。若修改了面板监听地址或端口，请从新地址访问。' : response.msg)
+      const okMsg = restart ? '重启请求已发出。若修改了面板监听地址或端口，请从新地址访问。' : response.msg
+      setMessage(okMsg)
+      toast.success(okMsg)
       setConfirm(false)
     } catch (cause) {
-      setError((cause as Error).message)
+      const errMsg = (cause as Error).message
+      setError(errMsg)
+      toast.danger(errMsg)
       setConfirm(false)
     } finally {
       setBusy(false)
@@ -193,9 +200,39 @@ export default function LaunchSettings() {
     try {
       await navigator.clipboard.writeText(command)
       setMessage('启动命令已复制')
+      toast.success('启动命令已复制')
       setError('')
     } catch {
-      setError('复制失败，可在命令框中手动选择并复制')
+      const errMsg = '复制失败，可在命令框中手动选择并复制'
+      setError(errMsg)
+      toast.danger(errMsg)
+    }
+  }
+
+  async function checkClientDirectory(scanShortcuts: boolean) {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    setClientInstallations([])
+    try {
+      const input = scanShortcuts ? { scan_shortcuts: true as const } : { path: draft?.client_assets_dir || '' }
+      const { data } = await inspectClientInstallation(input)
+      setClientInstallations(data.installations)
+      if (data.installations.length === 1) {
+        set('client_assets_dir', data.installations[0].game_dir)
+        toast.success('已识别客户端游戏目录')
+      }
+      if (!data.installations.length) {
+        const msg = '桌面快捷方式里没有找到有效的游戏目录，请手动填写。'
+        setMessage(msg)
+        toast.warning(msg)
+      }
+    } catch (cause) {
+      const errMsg = (cause as Error).message
+      setError(errMsg)
+      toast.danger(errMsg)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -265,9 +302,36 @@ export default function LaunchSettings() {
                   <Choice label="日志级别 · 保存后即时生效" value={draft.log_level} disabled={disabled}
                     choices={(['DEBUG', 'INFO', 'WARN', 'ERROR'] as const).map((level) => [level, level])}
                     onChange={(value) => set('log_level', value as LaunchOptions['log_level'])} />
-                  <TextField value={draft.client_assets_dir} onChange={(value) => set('client_assets_dir', value)} isDisabled={disabled}>
-                    <Label>PC 客户端资源路径</Label><Input placeholder="留空自动探测" />
-                  </TextField>
+                  {stored.windows_client_paths && (
+                    <div className="space-y-2">
+                      <TextField value={draft.client_assets_dir} onChange={(value) => {
+                        set('client_assets_dir', value)
+                        setClientInstallations([])
+                      }} isDisabled={disabled}>
+                        <Label>PC 游戏安装目录</Label><Input placeholder="填写包含 AetherGazer.exe 的目录" />
+                      </TextField>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="secondary" isDisabled={disabled}
+                          onPress={() => void checkClientDirectory(true)}>检测桌面快捷方式</Button>
+                        <Button size="sm" variant="ghost" isDisabled={disabled || !draft.client_assets_dir.trim()}
+                          onPress={() => void checkClientDirectory(false)}>校验目录</Button>
+                      </div>
+                      {stored.detected_client_dir && (
+                        <p className="break-all text-xs text-muted">当前读取目录 {stored.detected_client_dir}</p>
+                      )}
+                      {clientInstallations.length === 1 && (
+                        <p role="status" className="text-xs text-success">
+                          清单校验通过，底包 {clientInstallations[0].app_version}，资产 Build {clientInstallations[0].version}。
+                        </p>
+                      )}
+                      {clientInstallations.length > 1 && clientInstallations.map(item => (
+                        <Button key={item.game_dir} size="sm" variant="secondary" className="h-auto max-w-full whitespace-normal break-all"
+                          isDisabled={disabled} onPress={() => { set('client_assets_dir', item.game_dir); setClientInstallations([item]) }}>
+                          Build {item.version} · {item.game_dir}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-sm">全流程重放</span>
                     <PlainSwitch label="全流程重放" isSelected={draft.replay_enabled}

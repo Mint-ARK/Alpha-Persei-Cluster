@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -18,21 +19,33 @@ public sealed class ServerSupervisor : IDisposable
     public static ServerSupervisor Instance => _instance.Value;
 
     private Process? _serverProcess;
+    private Task<bool>? _stopTask;
     private JobObject? _jobObject;
     private readonly object _lock = new();
 
-    public bool IsRunning => _serverProcess != null && !_serverProcess.HasExited;
-    public int? CurrentPid => IsRunning ? _serverProcess?.Id : null;
+    public bool IsRunning => CurrentPid.HasValue;
+    public int? CurrentPid
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _serverProcess is { } process && (_stopTask is not null || !process.HasExited)
+                    ? process.Id : null;
+            }
+        }
+    }
     public bool IsAttached { get; private set; }
 
     public string? LastResolvedServerDir { get; private set; }
     public string? CustomServerDir { get; set; }
     public Uri ConsoleBaseUri { get; private set; } = new("http://127.0.0.1");
+    public Uri ConsoleHttpsUri { get; private set; } = new("https://127.0.0.1");
 
     public event Action<string>? LogReceived;
     public event Action<bool>? StateChanged;
 
-    public static readonly int[] DefaultServerPorts = [8102, 8105, 443, 80, 6105];
+    internal ServerPortPlan? ActivePortPlan { get; private set; }
 
     private ServerSupervisor()
     {
@@ -142,10 +155,13 @@ public sealed class ServerSupervisor : IDisposable
 
     public string? FindServerDir()
     {
-        // 1. 若外部显式指定了路径
-        if (!string.IsNullOrWhiteSpace(CustomServerDir) && Directory.Exists(CustomServerDir) && File.Exists(Path.Combine(CustomServerDir, "main.py")))
+        // 1. 若外部显式指定了路径（含本地持久化的自定义路径）
+        string? custom = !string.IsNullOrWhiteSpace(CustomServerDir)
+            ? CustomServerDir
+            : AppConfigManager.LoadCustomServerDir();
+        if (!string.IsNullOrWhiteSpace(custom) && Directory.Exists(custom) && File.Exists(Path.Combine(custom, "main.py")))
         {
-            LastResolvedServerDir = Path.GetFullPath(CustomServerDir);
+            LastResolvedServerDir = Path.GetFullPath(custom);
             return LastResolvedServerDir;
         }
 
@@ -168,10 +184,10 @@ public sealed class ServerSupervisor : IDisposable
             }
         }
 
-        // 3. 向上逐级回溯寻找源码工作区（开发与调试形态）
+        // 3. 向上逐级回溯寻找源码工作区（开发与调试形态，支持多级 bin/x64/Debug/net10.../win-x64 嵌套）
         DirectoryInfo? dir = new DirectoryInfo(current);
         string? repositoryServerDir = null;
-        for (int i = 0; i < 7 && dir != null; i++)
+        for (int i = 0; i < 12 && dir != null; i++)
         {
             string probeV5 = Path.Combine(dir.FullName, "lua解析", "v5_server");
             if (Directory.Exists(probeV5) && File.Exists(Path.Combine(probeV5, "main.py")))
@@ -205,7 +221,14 @@ public sealed class ServerSupervisor : IDisposable
             dir = dir.Parent;
         }
 
-        // 4. 环境变量指定的自定义路径兜底
+        // 4. 桌面工作区及环境变量兜底
+        string desktopV5 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "lua解析", "v5_server");
+        if (Directory.Exists(desktopV5) && File.Exists(Path.Combine(desktopV5, "main.py")))
+        {
+            LastResolvedServerDir = Path.GetFullPath(desktopV5);
+            return LastResolvedServerDir;
+        }
+
         string? envServer = Environment.GetEnvironmentVariable("AETHERGAZER_SERVER_DIR");
         if (!string.IsNullOrWhiteSpace(envServer) && Directory.Exists(envServer) && File.Exists(Path.Combine(envServer, "main.py")))
         {
@@ -225,106 +248,82 @@ public sealed class ServerSupervisor : IDisposable
     public string? FindV5ServerDir() => FindServerDir();
 
     /// <summary>
-    /// 尝试发现并接管已在后台运行中的服务进程
+    /// 重新接管面板先前保留在后台运行的服务进程
     /// </summary>
     public bool TryAttachExistingServer()
     {
         lock (_lock)
         {
+            if (_stopTask is not null) return false;
             if (IsRunning) return true;
 
-            int targetPid = -1;
-            string? savedDir = null;
+            var (pid, savedDir, processStartTime) = AppConfigManager.LoadServerState();
+            if (pid is not > 0 || processStartTime is null) return false;
 
-            // 1. 尝试从上次保存的运行状态读取 PID
+            Process? process = null;
             try
             {
-                var (sPid, sDir) = AppConfigManager.LoadServerState();
-                savedDir = sDir;
-                if (sPid.HasValue && sPid.Value > 0)
+                process = Process.GetProcessById(pid.Value);
+                // 用 PID 和 Windows 进程启动时间共同确认面板此前启动的实例。
+                if (process.HasExited || process.StartTime.ToUniversalTime() != processStartTime.Value.UtcDateTime ||
+                    !process.ProcessName.Contains("python", StringComparison.OrdinalIgnoreCase))
                 {
-                    var p = Process.GetProcessById(sPid.Value);
-                    if (!p.HasExited && p.ProcessName.Contains("python", StringComparison.OrdinalIgnoreCase))
-                    {
-                        targetPid = sPid.Value;
-                    }
+                    process.Dispose();
+                    return false;
                 }
-            }
-            catch { }
 
-            // 2. 若未命中状态文件，扫描服务核心端口 (8102 网关 / 8105 核心) 上的存活 Python 进程
-            if (targetPid <= 0)
+                if (!string.IsNullOrEmpty(savedDir) && Directory.Exists(savedDir))
+                    LastResolvedServerDir = savedDir;
+                else
+                    FindServerDir();
+                if (!string.IsNullOrEmpty(LastResolvedServerDir))
+                    ConfigureConsoleUris(LastResolvedServerDir);
+
+                process.Exited += (sender, _) =>
+                {
+                    var exitedProcess = (Process)sender!;
+                    lock (_lock)
+                    {
+                        if (_stopTask is not null || !ReferenceEquals(_serverProcess, exitedProcess)) return;
+                        LogReceived?.Invoke($"[ServerSupervisor] 接管的后台服务主进程 (PID: {pid}) 已退出。");
+                        CompleteStop(exitedProcess);
+                    }
+                };
+                _serverProcess = process;
+                IsAttached = true;
+                process.EnableRaisingEvents = true;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
             {
-                var pids = FindPidsOnPorts([8102, 8105]);
-                int currentPid = Process.GetCurrentProcess().Id;
-                foreach (int pid in pids)
+                if (ReferenceEquals(_serverProcess, process))
                 {
-                    if (pid <= 4 || pid == currentPid) continue;
-                    try
-                    {
-                        var p = Process.GetProcessById(pid);
-                        if (!p.HasExited && p.ProcessName.Contains("python", StringComparison.OrdinalIgnoreCase))
-                        {
-                            targetPid = pid;
-                            break;
-                        }
-                    }
-                    catch { }
+                    _serverProcess = null;
+                    IsAttached = false;
                 }
+                process?.Dispose();
+                Debug.WriteLine($"[TryAttachExistingServer Error] {ex.Message}");
+                return false;
             }
 
-            if (targetPid > 0)
-            {
-                try
-                {
-                    var proc = Process.GetProcessById(targetPid);
-                    _serverProcess = proc;
-                    IsAttached = true;
-                    if (!string.IsNullOrEmpty(savedDir) && Directory.Exists(savedDir))
-                    {
-                        LastResolvedServerDir = savedDir;
-                    }
-                    else
-                    {
-                        FindServerDir();
-                    }
-
-                    proc.EnableRaisingEvents = true;
-                    proc.Exited += (_, _) =>
-                    {
-                        LogReceived?.Invoke($"[ServerSupervisor] 接管的后台服务主进程 (PID: {targetPid}) 已退出。");
-                        AppConfigManager.ClearServerState();
-                        IsAttached = false;
-                        _serverProcess = null;
-                        StateChanged?.Invoke(false);
-                    };
-
-                    AppConfigManager.SaveServerState(targetPid, LastResolvedServerDir ?? "");
-                    LogReceived?.Invoke($"[ServerSupervisor] 成功自动接管后台运行中的 Python 服务端 (PID: {targetPid})。");
-                    StateChanged?.Invoke(true);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"[TryAttachExistingServer Error] {ex.Message}");
-                }
-            }
-
-            return false;
+            if (!ReferenceEquals(_serverProcess, process)) return false;
+            LogReceived?.Invoke($"[ServerSupervisor] 成功自动接管后台运行中的 Python 服务端 (PID: {pid})。");
+            StateChanged?.Invoke(true);
+            return true;
         }
     }
 
     /// <summary>
     /// 解除对当前服务进程的界面托管，使其在后台独立继续运行
     /// </summary>
-    public void DetachServer()
+    public bool DetachServer()
     {
         lock (_lock)
         {
+            if (_stopTask is not null) return false;
             if (_serverProcess != null && !_serverProcess.HasExited)
             {
                 int pid = _serverProcess.Id;
-                AppConfigManager.SaveServerState(pid, LastResolvedServerDir ?? "");
+                AppConfigManager.SaveServerState(pid, LastResolvedServerDir ?? "", _serverProcess.StartTime);
                 LogReceived?.Invoke($"[ServerSupervisor] 用户选择在后台保留服务，正在解除与进程 (PID: {pid}) 的界面托管...");
 
                 try
@@ -336,138 +335,131 @@ public sealed class ServerSupervisor : IDisposable
                 _serverProcess = null;
                 IsAttached = false;
             }
+            return true;
         }
     }
 
-    /// <summary>
-    /// 精准检测并强杀占用指定端口的残留孤儿/守护进程（彻底治愈端口占用死锁）
-    /// </summary>
-    public int KillPortHolders(IEnumerable<int>? ports = null)
+    internal PortConflict[] ScanPortConflicts()
     {
-        ports ??= DefaultServerPorts;
-        var portSet = new HashSet<int>(ports);
-        var pids = FindPidsOnPorts(portSet);
-
-        int killedCount = 0;
-        int currentPid = Process.GetCurrentProcess().Id;
-
-        foreach (int pid in pids)
+        string? serverDir = FindServerDir();
+        var plan = ServerPortPlan.Read(serverDir);
+        var recorded = AppConfigManager.LoadServerState();
+        bool running = IsRunning;
+        var bindings = ScanListeners(plan);
+        var conflicts = new List<PortConflict>();
+        foreach (var group in bindings.GroupBy(binding => binding.Pid))
         {
-            if (pid <= 4 || pid == currentPid) continue;
-
+            string processName = "无法读取进程";
+            string? startedAt = null;
+            bool recoverable = false;
             try
             {
-                var proc = Process.GetProcessById(pid);
-                string procName = proc.ProcessName;
-                LogReceived?.Invoke($"[PortManager] 正在终止占用服务端口的进程: {procName} (PID: {pid})...");
-                proc.Kill(entireProcessTree: true);
-                proc.WaitForExit(1500);
-                killedCount++;
-                LogReceived?.Invoke($"[PortManager] 进程 (PID: {pid}) 已终止，端口占用已释放。");
+                using var process = Process.GetProcessById(group.Key);
+                processName = process.ProcessName;
+                startedAt = process.StartTime.ToUniversalTime().ToString("o");
+                recoverable = !running && MatchesRecordedOwner(process, serverDir, recorded);
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[KillPortHolders] PID {pid} 清理跳过: {ex.Message}");
-            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+            { }
+            conflicts.Add(new(group.Key, processName, startedAt, recoverable, group.ToArray()));
         }
-
-        return killedCount;
+        return conflicts.ToArray();
     }
 
-    public static List<int> FindPidsOnPorts(HashSet<int> ports)
+    internal int RecoverPortOwner(int pid, string startedAt)
     {
-        var pids = new HashSet<int>();
-        try
+        lock (_lock)
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = "netstat",
-                Arguments = "-ano",
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            using var proc = Process.Start(psi);
-            if (proc != null)
-            {
-                string output = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(2000);
-                var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var line in lines)
-                {
-                    var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    // TCP / UDP 格式: Protocol LocalAddr ForeignAddr [State] PID
-                    if (parts.Length >= 4 && (parts[0].Equals("TCP", StringComparison.OrdinalIgnoreCase) || parts[0].Equals("UDP", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        string localAddr = parts[1];
-                        int colonIndex = localAddr.LastIndexOf(':');
-                        if (colonIndex >= 0 && int.TryParse(localAddr[(colonIndex + 1)..], out int port))
-                        {
-                            if (ports.Contains(port))
-                            {
-                                string pidStr = parts[^1];
-                                if (int.TryParse(pidStr, out int pid) && pid > 0)
-                                {
-                                    pids.Add(pid);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            if (IsRunning || _stopTask is not null)
+                throw new InvalidOperationException("当前内核仍在运行，请使用正常停服。");
+            string? serverDir = FindServerDir();
+            if (!ScanListeners(ServerPortPlan.Read(serverDir)).Any(binding => binding.Pid == pid))
+                throw new InvalidOperationException("端口占用已经变化，请重新检查。");
+
+            using var process = Process.GetProcessById(pid);
+            // Hold a Windows handle so the kill cannot target a reused PID.
+            _ = process.SafeHandle;
+            if (process.StartTime.ToUniversalTime().ToString("o") != startedAt ||
+                !MatchesRecordedOwner(process, serverDir, AppConfigManager.LoadServerState()))
+                throw new InvalidOperationException("无法确认是本启动壳登记的内核，请重新检查。");
+
+            LogReceived?.Invoke($"[PortManager] 正在回收已登记内核 (PID: {pid})。");
+            process.Kill();
+            if (!process.WaitForExit(1500))
+                throw new InvalidOperationException("尚未确认内核退出，请重新检查端口。");
+            return 1;
         }
-        catch (Exception ex)
+    }
+
+    private static bool MatchesRecordedOwner(Process process, string? serverDir,
+        (int? pid, string? serverDir, DateTimeOffset? processStartTime) recorded)
+    {
+        return process.Id > 4 && process.Id != Environment.ProcessId && !process.HasExited &&
+            recorded.pid == process.Id && recorded.processStartTime is { } time &&
+            process.StartTime.ToUniversalTime() == time.UtcDateTime &&
+            (process.ProcessName.Equals("python", StringComparison.OrdinalIgnoreCase) ||
+             process.ProcessName.Equals("pythonw", StringComparison.OrdinalIgnoreCase)) &&
+            !string.IsNullOrEmpty(serverDir) && !string.IsNullOrEmpty(recorded.serverDir) &&
+            string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(serverDir)),
+                          Path.TrimEndingDirectorySeparator(Path.GetFullPath(recorded.serverDir)),
+                          StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static PortBinding[] ScanListeners(ServerPortPlan plan)
+    {
+        using var scanner = Process.Start(new ProcessStartInfo
         {
-            Debug.WriteLine($"[FindPidsOnPorts Exception] {ex.Message}");
+            FileName = Path.Combine(Environment.SystemDirectory, "netstat.exe"),
+            Arguments = "-ano",
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        }) ?? throw new InvalidOperationException("无法启动端口扫描。");
+        Task<string> output = scanner.StandardOutput.ReadToEndAsync();
+        if (!scanner.WaitForExit(4000))
+        {
+            scanner.Kill();
+            throw new TimeoutException("端口扫描超时，请重试。");
         }
-        return pids.ToList();
+        if (scanner.ExitCode != 0)
+            throw new InvalidOperationException("端口扫描失败，请重试。");
+        return plan.ParseListeners(output.GetAwaiter().GetResult());
     }
 
     public Task<bool> StartServerAsync(IEnumerable<string>? arguments = null) =>
-        StartOwnedServer(arguments?.ToArray() ?? [], cleanOldPorts: true);
+        StartOwnedServer(arguments?.ToArray() ?? []);
 
-    private static Uri GetConsoleBaseUri(string serverDir)
+    internal ServerPortPlan GetStatusPortPlan(string? serverDir)
     {
-        int httpPort = 80, httpsPort = 443;
-        string host = "127.0.0.1";
+        if (IsRunning && ActivePortPlan is { } active) return active;
         try
         {
-            var path = Path.Combine(serverDir, "data", "launch_overrides.json");
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
-            if (document.RootElement.TryGetProperty("overrides", out var values))
-            {
-                if (values.TryGetProperty("http_port", out var http) && http.TryGetInt32(out var httpValue))
-                    httpPort = httpValue;
-                if (values.TryGetProperty("https_port", out var https) && https.TryGetInt32(out var httpsValue))
-                    httpsPort = httpsValue;
-                if (values.TryGetProperty("web_bind", out var bind) &&
-                    IPAddress.TryParse(bind.GetString(), out var address) &&
-                    address.AddressFamily == AddressFamily.InterNetwork && !address.Equals(IPAddress.Any))
-                    host = address.ToString();
-            }
-            return new UriBuilder(httpPort == 0 ? "https" : "http", host, httpPort == 0 ? httpsPort : httpPort).Uri;
+            return ServerPortPlan.Read(serverDir);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
                                    or InvalidOperationException or ArgumentException)
         {
-            return new Uri("http://127.0.0.1");
+            return ServerPortPlan.Default;
         }
     }
 
-    private Task<bool> StartOwnedServer(string[] arguments, bool cleanOldPorts)
+    private void ConfigureConsoleUris(string serverDir)
+    {
+        var plan = GetStatusPortPlan(serverDir);
+        ActivePortPlan = plan;
+        string host = plan.WebBind.Equals(IPAddress.Any) ? "127.0.0.1" : plan.WebBind.ToString();
+        ConsoleHttpsUri = new UriBuilder("https", host, plan.Https).Uri;
+        ConsoleBaseUri = plan.Http == 0 ? ConsoleHttpsUri : new UriBuilder("http", host, plan.Http).Uri;
+    }
+
+    private Task<bool> StartOwnedServer(string[] arguments)
     {
         lock (_lock)
         {
+            if (_stopTask is not null) return Task.FromResult(false);
             if (IsRunning)
             {
                 return Task.FromResult(true);
-            }
-
-            // 启动前先执行一次端口卫士守护，防止老残留进程霸占端口引发死锁
-            if (cleanOldPorts)
-            {
-                try { KillPortHolders(); }
-                catch { }
             }
 
             string pythonExe = FindPythonPath();
@@ -482,111 +474,131 @@ public sealed class ServerSupervisor : IDisposable
             string mainPy = Path.Combine(srvDir, "main.py");
             var startInfo = ServerProcessStartInfo.Create(pythonExe, mainPy, srvDir, arguments);
             startInfo.Environment["AG_LAUNCH_SUPERVISOR"] = "windows";
-            ConsoleBaseUri = GetConsoleBaseUri(srvDir);
+            ConfigureConsoleUris(srvDir);
 
+            var process = new Process { StartInfo = startInfo };
             try
             {
-                _serverProcess = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
-                _serverProcess.OutputDataReceived += (_, e) =>
+                process.OutputDataReceived += (_, e) =>
                 {
                     if (e.Data != null)
                     {
                         LogReceived?.Invoke(e.Data);
                     }
                 };
-                _serverProcess.ErrorDataReceived += (_, e) =>
+                process.ErrorDataReceived += (_, e) =>
                 {
                     if (e.Data != null)
                     {
                         LogReceived?.Invoke($"[STDERR] {e.Data}");
                     }
                 };
-                _serverProcess.Exited += (sender, eventArgs) =>
+                process.Exited += (sender, _) =>
                 {
-                    var process = (Process)sender!;
+                    var exitedProcess = (Process)sender!;
                     lock (_lock)
                     {
-                        if (!ReferenceEquals(_serverProcess, process)) return;
+                        if (_stopTask is not null || !ReferenceEquals(_serverProcess, exitedProcess)) return;
                         // main.py returns 75 after a panel-requested graceful shutdown.
-                        bool restart = process.ExitCode == 75;
-                        LogReceived?.Invoke($"[ServerSupervisor] 服务主进程 (PID: {process.Id}) 已退出。");
-                        _serverProcess = null;
-                        process.Dispose();
-                        AppConfigManager.ClearServerState();
-                        IsAttached = false;
-                        StateChanged?.Invoke(false);
+                        bool restart = exitedProcess.ExitCode == 75;
+                        LogReceived?.Invoke($"[ServerSupervisor] 服务主进程 (PID: {exitedProcess.Id}) 已退出。");
+                        CompleteStop(exitedProcess);
                         if (restart)
-                            _ = StartOwnedServer(arguments, cleanOldPorts: false);
+                            StartOwnedServer(arguments);
                     }
                 };
 
-                bool started = _serverProcess.Start();
-                if (started)
+                if (!process.Start())
                 {
-                    IsAttached = false;
-                    AppConfigManager.SaveServerState(_serverProcess.Id, srvDir);
-
-                    // 绑定到 Windows Job Object
-                    _jobObject?.AddProcess(_serverProcess);
-
-                    _serverProcess.BeginOutputReadLine();
-                    _serverProcess.BeginErrorReadLine();
-
-                    LogReceived?.Invoke($"[ServerSupervisor] 服务进程已启动，PID: {_serverProcess.Id}，工作目录: {srvDir}");
-                    StateChanged?.Invoke(true);
-                    return Task.FromResult(true);
+                    process.Dispose();
+                    return Task.FromResult(false);
                 }
 
-                return Task.FromResult(false);
+                _serverProcess = process;
+                IsAttached = false;
+                AppConfigManager.SaveServerState(process.Id, srvDir, process.StartTime);
+
+                _jobObject?.AddProcess(process);
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+                process.EnableRaisingEvents = true;
+                if (!ReferenceEquals(_serverProcess, process)) return Task.FromResult(false);
+
+                LogReceived?.Invoke($"[ServerSupervisor] 服务进程已启动，PID: {process.Id}，工作目录: {srvDir}");
+                StateChanged?.Invoke(true);
+                return Task.FromResult(true);
             }
             catch (Exception ex)
             {
+                if (!ReferenceEquals(_serverProcess, process)) process.Dispose();
                 LogReceived?.Invoke($"[ServerSupervisor ERROR] 启动服务进程异常: {ex.Message}");
                 return Task.FromResult(false);
             }
         }
     }
 
-    public void StopServer()
+    public Task<bool> StopServerAsync()
     {
         lock (_lock)
         {
-            AppConfigManager.ClearServerState();
-            IsAttached = false;
+            if (_stopTask is not null) return _stopTask;
+            if (_serverProcess is not Process process) return Task.FromResult(true);
+            _stopTask = Task.Run(() => StopOwnedProcess(process));
+            return _stopTask;
+        }
+    }
 
-            if (_serverProcess != null && !_serverProcess.HasExited)
+    private bool StopOwnedProcess(Process process)
+    {
+        bool stopped = false;
+        try
+        {
+            if (!process.HasExited)
             {
+                LogReceived?.Invoke("[ServerSupervisor] 正在停止服务端进程树...");
+                try { process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (process.HasExited) { }
+            }
+            stopped = process.WaitForExit(3000);
+            if (!stopped)
+                LogReceived?.Invoke("[ServerSupervisor WARNING] 等待服务进程退出超时。");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or AggregateException)
+        {
+            stopped = process.HasExited;
+            LogReceived?.Invoke($"[ServerSupervisor WARNING] 终止进程树异常: {ex.Message}");
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                // 退出事件在主动停服期间让这里统一清理。补查超时边界上的退出。
                 try
                 {
-                    LogReceived?.Invoke("[ServerSupervisor] 正在停止服务端进程树...");
-                    _serverProcess.Kill(entireProcessTree: true);
-                    _serverProcess.WaitForExit(3000);
+                    if (stopped || process.HasExited)
+                    {
+                        CompleteStop(process);
+                        stopped = true;
+                    }
                 }
-                catch (Exception ex)
-                {
-                    LogReceived?.Invoke($"[ServerSupervisor WARNING] 终止主进程异常: {ex.Message}");
-                }
-                finally
-                {
-                    _serverProcess.Dispose();
-                    _serverProcess = null;
-                }
+                finally { _stopTask = null; }
             }
-
-            // 联动「端口管理」进行清理，释放后台可能残留的孤儿进程
-            try
-            {
-                KillPortHolders();
-            }
-            catch { }
-
-            StateChanged?.Invoke(false);
         }
+        return stopped;
+    }
+
+    private void CompleteStop(Process process)
+    {
+        _serverProcess = null;
+        IsAttached = false;
+        process.Dispose();
+        AppConfigManager.ClearServerState();
+        StateChanged?.Invoke(false);
     }
 
     public void Dispose()
     {
-        StopServer();
+        StopServerAsync().GetAwaiter().GetResult();
         _jobObject?.Dispose();
         _jobObject = null;
     }

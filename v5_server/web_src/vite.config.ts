@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // 相对路径，便于构建产物直接从本地文件系统或服务端相对路径访问
   base: './',
   plugins: [tailwindcss(), react()],
@@ -26,8 +26,7 @@ export default defineConfig({
     },
   },
   build: {
-    // 构建产物直接输出到同级 static_web，一步到位，不再需要跨仓库同步
-    outDir: resolve(__dirname, '../static_web'),
+    outDir: resolve(__dirname, mode === 'desktop' ? '../../LocalServer/Assets/WebUI' : '../static_web'),
     emptyOutDir: false, // 严禁清空！保护 static_web 中的 extracted_assets 美术资产
     cssCodeSplit: false,
     rollupOptions: {
@@ -39,4 +38,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

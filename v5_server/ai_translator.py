@@ -47,7 +47,6 @@ HOLIDAY_TEMPLATES_PATH = os.path.join(BASE_DIR, "data", "ai_holiday_templates.js
 HERO_BIRTHDAYS_PATH = os.path.join(BASE_DIR, "data", "ai_hero_birthdays.json")
 SKIN_DATA_PATH = os.path.join(os.path.dirname(BASE_DIR), "all_skins_data.json")
 
-
 _MAIL_TASK_RULES = (
     "【本轮场景：独立邮件写作】\n"
     "保持发信角色的人格与语气，克制的角色无需刻意热情。"
@@ -662,9 +661,17 @@ class AITranslator:
                 "error": "问候调度任务正在执行，请稍后重试",
             }
         try:
-            return self._check_daily_greetings(uid, db=db, cur_date=cur_date, force=force)
+            bound_db = self._get_db(db)
+            result = self._check_daily_greetings(uid, db=bound_db, cur_date=cur_date, force=force)
         finally:
             self._dispatch_lock.release()
+        if result.get('dispatched_count', 0):
+            try:
+                from server_net import push_mail_notice
+                push_mail_notice(uid, expected_db=bound_db)
+            except Exception:
+                logger.exception('问候邮件已入库，在线摘要推送失败 uid=%s', uid)
+        return result
 
     def _check_daily_greetings(self, uid, db=None, cur_date=None, force=False):
         """
@@ -783,14 +790,7 @@ class AITranslator:
         bound_db = self._get_db(db)
         def _worker():
             try:
-                result = self.check_daily_greetings(uid, db=bound_db, cur_date=cur_date, force=False)
-                if result.get('dispatched_count', 0):
-                    try:
-                        from server_net import push_mail_notice
-                        push_mail_notice(uid, expected_db=bound_db)
-                    except Exception as exc:
-                        logger.warning('问候邮件已发送，但在线摘要推送失败 uid=%s: %s', uid, exc)
-                return result
+                return self.check_daily_greetings(uid, db=bound_db, cur_date=cur_date, force=False)
             except Exception as e:
                 logger.warning(f"登录触发 AI 问候信件异常 (uid={uid}): {e}")
                 return None

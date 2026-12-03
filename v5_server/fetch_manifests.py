@@ -7,7 +7,7 @@ fetch_manifests.py — 客户端资源清单文件下载与多平台物理隔离
    精准下载各平台专属的最新资源清单与语音清单文件：
    - PC: assethash_307_229_3807d27e1a6e26853f1fccfa8b7681d0.bytes, voice_package_list_307_229.bytes (md5: 7fa2f2...), voice_hash_ja_30700229.bytes (51KB)
    - iOS: assethash_307_229_29e8f745e8ec6032937a65a0bfd3a9cf.bytes, voice_package_list_307_229.bytes (md5: 95b0ff...), voice_hash_ja_30700229.bytes (311KB)
-   - Android: assethash_307_229_3807d27e1a6e26853f1fccfa8b7681d0.bytes, voice_package_list_307_229.bytes
+   - Android: assethash_307_321_da9ef437b47a66311f0e2e89e7318388.bytes, voice_package_list_307_321.bytes
 2. 分别保存到 static_resources/pc/, static_resources/ios/, static_resources/android/
    以及 D:\PC_DATA, D:\iOS_DATA, D:\Android_DATA，确保各端 100% 独立隔离！
 3. 启动优先复用本平台本地清单；Android 缺失项仅告警，不自动下载。
@@ -63,11 +63,6 @@ PLATFORM_MANIFESTS = {
         "voice_package_list_307_321.bytes",
         "voice_hash_zh_30700321.bytes",
         "voice_hash_ja_30700321.bytes",
-        "assethash_307_311_738463f12c9b762e6650822b949bd091.bytes",
-        "assethash_307_229_3807d27e1a6e26853f1fccfa8b7681d0.bytes",
-        "voice_package_list_307_229.bytes",
-        "voice_hash_zh_30700229.bytes",
-        "voice_hash_ja_30700229.bytes",
     ]
 }
 

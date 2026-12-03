@@ -126,7 +126,7 @@ def is_valid_save_db(db_path: str) -> bool:
     try:
         if os.path.getsize(db_path) == 0:
             return False
-        uri = f"file:{os.path.abspath(db_path)}?mode=ro"
+        uri = Path(db_path).resolve().as_uri() + '?mode=ro'
         conn = sqlite3.connect(uri, uri=True, timeout=1.0)
         try:
             cur = conn.cursor()
@@ -140,6 +140,12 @@ def is_valid_save_db(db_path: str) -> bool:
             conn.close()
     except Exception:
         return False
+
+
+def is_catalog_save_name(filename: str) -> bool:
+    name = filename.lower()
+    return (name.endswith('.db') and not name.startswith(('_', '.', 'test_'))
+            and '_bak_' not in name and '_backup_' not in name)
 
 
 @dataclass
@@ -167,7 +173,7 @@ def extract_save_metadata(db_path: str) -> Tuple[int, str, int]:
         return uid, nick_name, user_level
 
     try:
-        uri = f"file:{os.path.abspath(db_path)}?mode=ro"
+        uri = Path(db_path).resolve().as_uri() + '?mode=ro'
         conn = sqlite3.connect(uri, uri=True, timeout=2.0)
         try:
             cursor = conn.cursor()
@@ -333,6 +339,11 @@ class SaveSlotManager:
         except Exception:
             return {}
 
+    def registered_save_paths(self):
+        """Read existing save registrations without reconciling or writing the slot map."""
+        registry = self._load_registry()
+        return tuple(self.server_dir / registry[slot] for slot in sorted(registry))
+
     def _save_registry(self, reg: Dict[int, str], *, strict=False) -> None:
         """原子写入 slot_registry.json"""
         try:
@@ -377,10 +388,7 @@ class SaveSlotManager:
             # 3. 扫描磁盘上所有有效存档
             disk_saves: List[str] = []
             for p in self.server_dir.glob("*.db"):
-                name = p.name.lower()
-                if name.startswith(("_", ".")) or name.startswith("test_"):
-                    continue
-                if "_bak_" in name or name.endswith(".bak") or "_backup_" in name:
+                if not is_catalog_save_name(p.name):
                     continue
                 if not is_valid_save_db(str(p)):
                     continue
@@ -777,6 +785,94 @@ class SaveSlotManager:
             self.reset_session(key)
             return True, f"✅ 存档【{slot_info.save_name}】已备份并移入{destination}！\n重新获取区服列表后可查看剩余存档。"
 
+    def _check_inactive_save(self, path, uid, action):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError('所选存档不存在，请刷新存档列表')
+        target = path.resolve()
+        if target.parent != self.server_dir.resolve() or target.suffix.lower() != '.db':
+            raise ValueError('所选存档不在允许的存档目录')
+        if target.name.lower() == 'account.db':
+            raise ValueError(f'默认主存档不可{action}')
+        active = self.get_active_db()
+        if active and os.path.samefile(target, active):
+            raise ValueError(f'存档当前已挂载，请先切换存档，再{action}')
+        if self._panel_requests.get(os.path.normcase(str(target))):
+            raise ValueError('控制面板正在读取或修改该存档，请稍后重试')
+        if not is_valid_save_db(str(target)) or extract_save_metadata(str(target))[0] != uid:
+            raise ValueError('存档已变更或不可用，请刷新存档列表')
+        return target
+
+    def _backup_slot_registry(self):
+        from uuid import uuid4
+        backup = self.server_dir / 'archive' / 'slot_registry'
+        backup.mkdir(parents=True, exist_ok=True)
+        with self.registry_file.open('rb') as src, (backup / f'{uuid4().hex}.json').open('xb') as dst:
+            shutil.copyfileobj(src, dst)
+
+    def rename_save(self, path: Path, uid: int, new_name: str) -> dict:
+        """Rename an offline save and preserve its fixed game slot."""
+        from account_db import AccountDB
+        from launch_settings import guard_save_rename
+        from save_generator import save_filename
+        from server_net import run_while_save_offline
+        from uuid import uuid4
+
+        filename = save_filename(new_name)
+        if filename.lower() == 'account.db' or not is_catalog_save_name(filename):
+            raise ValueError('新名称用于主存档、备份或内部文件，请换一个名称')
+        with _DATABASE_SWITCH_LOCK, self._lock:
+            source = self._check_inactive_save(path, uid, '重命名')
+            destination = source.with_name(filename)
+            if source.name == filename:
+                raise ValueError('新名称与当前存档名称相同')
+            case_only = os.path.normcase(source.name) == os.path.normcase(filename)
+            suffixes = ('-wal', '-shm', '-journal', '')
+            pairs = [(source.with_name(source.name + suffix), destination.with_name(filename + suffix))
+                     for suffix in suffixes]
+            registry = self._load_registry()
+            if any(os.path.normcase(name) == os.path.normcase(filename)
+                   and os.path.normcase(name) != os.path.normcase(source.name)
+                   for name in registry.values()):
+                raise ValueError('新名称已被其他存档槽位占用')
+            updated = {slot: filename if os.path.normcase(name) == os.path.normcase(source.name) else name
+                       for slot, name in registry.items()}
+
+            def move():
+                for src, dst in pairs:
+                    if src.is_symlink() or (src.exists() and not src.is_file()):
+                        raise ValueError('存档附属文件类型无效')
+                    if dst.is_symlink() or (dst.exists() and not (case_only and src.exists() and dst.samefile(src))):
+                        raise FileExistsError('已存在同名存档或附属文件，请换一个名称')
+                AccountDB.backup_save_file(source, purpose='save_rename')
+                if updated != registry:
+                    self._backup_slot_registry()
+                moved = []
+                try:
+                    for src, dst in pairs:
+                        if not src.exists():
+                            continue
+                        if case_only:
+                            intermediate = src.with_name(f'.rename-{uuid4().hex}')
+                            src.rename(intermediate)
+                            moved.append((src, intermediate))
+                            src = intermediate
+                        src.rename(dst)
+                        moved.append((src, dst))
+                    if updated != registry:
+                        self._save_registry(updated, strict=True)
+                except OSError:
+                    for src, dst in reversed(moved):
+                        try:
+                            dst.rename(src)
+                        except OSError:
+                            logger.exception('重命名失败后无法恢复文件：%s', src.name)
+                    raise
+
+            with guard_save_rename(source):
+                run_while_save_offline(source, uid, move,
+                                       busy_message='请先退出该存档的游戏账号，再重命名存档')
+            return dict(old_filename=source.name, filename=filename, name=destination.stem, uid=uid)
+
     def delete_save(self, path: Path, uid: int) -> str:
         """Back up and recycle a save under the same locks used by the gateway."""
         from account_db import AccountDB
@@ -784,20 +880,7 @@ class SaveSlotManager:
         from uuid import uuid4
 
         with _DATABASE_SWITCH_LOCK, self._lock:
-            if path.is_symlink() or not path.is_file():
-                raise ValueError('所选存档不存在，请刷新存档列表')
-            target = path.resolve()
-            if target.parent != self.server_dir.resolve() or target.suffix.lower() != '.db':
-                raise ValueError('所选存档不在允许的存档目录')
-            if target.name.lower() == 'account.db':
-                raise ValueError('默认主存档不可删除')
-            active = self.get_active_db()
-            if active and os.path.samefile(target, active):
-                raise ValueError('存档当前已挂载，请在游戏选区切换到其他存档后再删除')
-            if self._panel_requests.get(os.path.normcase(str(target))):
-                raise ValueError('控制面板正在读取或修改该存档，请稍后重试')
-            if not is_valid_save_db(str(target)) or extract_save_metadata(str(target))[0] != uid:
-                raise ValueError('存档已变更或不可用，请刷新存档列表')
+            target = self._check_inactive_save(path, uid, '删除')
 
             def recycle():
                 AccountDB.backup_save_file(target)
@@ -809,10 +892,7 @@ class SaveSlotManager:
                 registry = self._load_registry()
                 remaining = {slot: name for slot, name in registry.items() if name != target.name}
                 if remaining != registry:
-                    backup = self.server_dir / 'archive' / 'slot_registry'
-                    backup.mkdir(parents=True, exist_ok=True)
-                    with self.registry_file.open('rb') as src, (backup / f'{uuid4().hex}.json').open('xb') as dst:
-                        shutil.copyfileobj(src, dst)
+                    self._backup_slot_registry()
                 folder = self.trash_dir / uuid4().hex
                 if not folder.resolve().is_relative_to(self.server_dir.resolve()):
                     raise ValueError('存档回收目录不在服务器目录内')

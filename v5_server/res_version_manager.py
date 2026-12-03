@@ -6,9 +6,9 @@ res_version_manager.py — 客户端资源版本与两级协议自适应管理�
 1. 两级版本抽象模型：
    - 一级主基线 (Major Baseline)：Theme 43 (v5.2) 与 Theme 44 (v5.3+)，承载协议抑制 (sc_89013)、活动拓扑、淘汰商店等宏观架构；
    - 二级子构建 (Minor Build)：如 311、321 及未来官方更新的 322+，自动继承主基线，无需硬编码各版本号。
-2. 动态自愈与注册：
-   - 自动扫描本地客户端目录，若玩家直连官方更新出新版本（如 322），自动识别并基于基线动态注册，避免回退或报错；
-   - 支持从 dynamic_versions.json 跨进程持久化加载已注册版本。
+2. 本机探测与版本登记：
+   - 只读检查 Windows 客户端清单，协助本机自动分发匹配已登记的原生方案。
+   - 官方下载登记的版本存入 dynamic_versions.json，重启时加载。
 3. 官方上游 DoH 穿透探测：
    - 内置公共 DoH 域名解析，绕过 Windows HOSTS 重定向，直连 open.ys4fun.com；
    - 携带逆向还原的 YSMixHttpRequest 官方签名，全自动拉取官方最新发布的版本清单。
@@ -29,6 +29,7 @@ import http.client
 import json
 import logging
 import os
+from pathlib import Path
 import random
 import re
 import socket
@@ -113,7 +114,6 @@ BUILTIN_VERSION_CONFIGS: Dict[str, Dict[str, Any]] = {
         "matched_app_version": "307",
         "assethash": {
             "pc": "assethash_307_229_3807d27e1a6e26853f1fccfa8b7681d0.bytes",
-            "android": "assethash_307_229_3807d27e1a6e26853f1fccfa8b7681d0.bytes",
             "ios": "assethash_307_229_29e8f745e8ec6032937a65a0bfd3a9cf.bytes",
         },
         "voice_package_list": "voice_package_list_307_229.bytes",
@@ -130,8 +130,6 @@ BUILTIN_VERSION_CONFIGS: Dict[str, Dict[str, Any]] = {
         "matched_app_version": "307",
         "assethash": {
             "pc": "assethash_307_311_738463f12c9b762e6650822b949bd091.bytes",
-            "android": "assethash_307_311_738463f12c9b762e6650822b949bd091.bytes",
-            "ios": "assethash_307_229_29e8f745e8ec6032937a65a0bfd3a9cf.bytes",
         },
         "voice_package_list": "voice_package_list_307_311.bytes",
         "voice_hashes": {
@@ -143,7 +141,7 @@ BUILTIN_VERSION_CONFIGS: Dict[str, Dict[str, Any]] = {
     "321": {
         "version": "321",
         "version_name": "v5.3.1",
-        "display_name": "Build 321 (v5.3.1 最新版本)",
+        "display_name": "Build 321 (v5.3.1 兼容基线)",
         "matched_app_version": "307",
         "assethash": {
             "pc": "assethash_307_321_a66c600ea8c72f003e03969fdd352250.bytes",
@@ -237,39 +235,14 @@ def register_version(ver: str, config: Optional[Dict[str, Any]] = None, persist:
 # ----------------- 本地客户端目录探测 (Client Detection) -----------------
 
 def _find_default_client_streaming_assets_dir() -> str:
-    env_dir = os.environ.get("CLIENT_STREAMING_ASSETS_PATH", "").strip()
-    if env_dir and os.path.isdir(env_dir):
-        return env_dir
-
     try:
-        cfg_path = os.path.join(_V5_DIR, "server_config.json")
-        if os.path.isfile(cfg_path):
-            with open(cfg_path, "r", encoding="utf-8") as f:
-                cfg = json.load(f)
-            client_install = cfg.get("client", {}).get("game_install_dir", "").strip()
-            if client_install:
-                sub_candidates = [
-                    os.path.join(client_install, "AetherGazer_Data", "StreamingAssets", "Windows"),
-                    os.path.join(client_install, "StreamingAssets", "Windows"),
-                    os.path.join(client_install, "StreamingAssets"),
-                    client_install,
-                ]
-                for sc in sub_candidates:
-                    if os.path.isdir(sc):
-                        return sc
-    except Exception:
+        cfg_path = Path(_V5_DIR) / (os.environ.get('AETHERGAZER_SERVER_CONFIG') or 'server_config.json')
+        cfg = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
+        client_install = cfg.get('client', {}).get('game_install_dir', '').strip()
+        if client_install:
+            return str(cfg_path.parent / client_install)
+    except (OSError, ValueError, TypeError, AttributeError):
         pass
-
-    candidates = [
-        r"D:\AtherGazer\AetherGazerLauncher\AetherGazer\AetherGazer_Data\StreamingAssets\Windows",
-        r"C:\Program Files\AetherGazer\AetherGazerLauncher\AetherGazer\AetherGazer_Data\StreamingAssets\Windows",
-        r"D:\AetherGazer\AetherGazerLauncher\AetherGazer\AetherGazer_Data\StreamingAssets\Windows",
-        r"E:\AtherGazer\AetherGazerLauncher\AetherGazer\AetherGazer_Data\StreamingAssets\Windows",
-        r"E:\AetherGazer\AetherGazerLauncher\AetherGazer\AetherGazer_Data\StreamingAssets\Windows",
-    ]
-    for c in candidates:
-        if os.path.isdir(c):
-            return c
     return ""
 
 
@@ -286,6 +259,37 @@ _DETECTED_CLIENT_INFO = {
     "client_dir": DEFAULT_CLIENT_STREAMING_ASSETS_DIR,
     "detail": "尚未执行客户端版本探测",
 }
+_DETECTED_CLIENT_IDENTITY = None
+_WINDOWS_ASSETS = Path('AetherGazer_Data', 'StreamingAssets', 'Windows')
+
+
+def _local_install_path(value):
+    if not isinstance(value, str) or not value.strip() or len(value) > 4096 or any(ord(ch) < 32 for ch in value):
+        return None
+    path = Path(value.strip())
+    if not path.is_absolute():
+        return None
+    if os.name == 'nt':
+        import ctypes
+        if not re.fullmatch(r'[A-Za-z]:', path.drive) or ctypes.windll.kernel32.GetDriveTypeW(path.anchor) not in (2, 3, 6):
+            return None
+    return path
+
+
+def _game_install_root(value):
+    path = _local_install_path(value)
+    if path is None:
+        return None
+    parts = tuple(part.casefold() for part in path.parts)
+    suffix = tuple(part.casefold() for part in _WINDOWS_ASSETS.parts)
+    if parts[-3:] == suffix and len(parts) > 3:
+        path = path.parents[2]
+    elif parts[-2:] == suffix[:2] and len(parts) > 2:
+        path = path.parents[1]
+    for root in (path, path / 'AetherGazer'):
+        if (root / 'AetherGazer.exe').is_file() and (root / _WINDOWS_ASSETS / 'AssetHash_Info.bytes').is_file():
+            return root
+    return None
 
 
 def get_detected_client_info() -> dict:
@@ -293,44 +297,111 @@ def get_detected_client_info() -> dict:
         return copy.deepcopy(_DETECTED_CLIENT_INFO)
 
 
-def detect_client_resource_version(custom_dir: Optional[str] = None) -> dict:
+def detect_client_resource_version(custom_dir: Optional[str] = None, *, installed_only=False, remember=True) -> dict:
     """Read-only PC directory hint. Never register it as all-platform authority."""
-    global _DETECTED_CLIENT_INFO
-    target = (custom_dir or os.environ.get(ENV_CLIENT_STREAMING_ASSETS_DIR) or DEFAULT_CLIENT_STREAMING_ASSETS_DIR or '').strip()
+    global _DETECTED_CLIENT_INFO, _DETECTED_CLIENT_IDENTITY
+    target = ((os.environ.get(ENV_CLIENT_STREAMING_ASSETS_DIR) or DEFAULT_CLIENT_STREAMING_ASSETS_DIR)
+              if custom_dir is None else custom_dir).strip()
     info = dict(detected=False, version=None, matched_file=None, file_mtime=0,
                 file_mtime_str='', client_dir=target, detail='客户端目录未配置或不存在')
+    identity = None
     folders = [target, os.path.join(target, 'AetherGazer_Data', 'StreamingAssets', 'Windows'),
                os.path.join(target, 'StreamingAssets', 'Windows'), os.path.join(target, 'StreamingAssets')]
+    if installed_only:
+        root = _game_install_root(target)
+        folders = [str(root / _WINDOWS_ASSETS)] if root else []
+        info['game_dir'] = str(root) if root else ''
+        info['detail'] = '请选择包含 AetherGazer.exe 和 AssetHash_Info.bytes 的本机游戏目录'
     for folder in folders:
-        if not folder or not os.path.isdir(folder):
+        if not target or not os.path.isdir(folder):
             continue
         primary = os.path.join(folder, 'AssetHash_Info.bytes')
-        candidates = [primary] if os.path.isfile(primary) else sorted(
-            [os.path.join(folder, name) for name in os.listdir(folder) if ASSETHASH_PATTERN.fullmatch(name)],
-            key=os.path.getmtime, reverse=True)
-        for path in candidates[:1]:
-            try:
-                if os.path.getsize(path) > integrity.MAX_MANIFEST_BYTES:
+        try:
+            if os.path.isfile(primary):
+                path = primary
+            elif installed_only:
+                continue
+            else:
+                path = max((os.path.join(folder, name) for name in os.listdir(folder) if ASSETHASH_PATTERN.fullmatch(name)),
+                           key=os.path.getmtime, default=None)
+            if path is None:
+                continue
+            with open(path, 'rb') as handle:
+                stat = os.fstat(handle.fileno())
+                if stat.st_size > integrity.MAX_MANIFEST_BYTES:
                     raise ValueError('客户端清单过大')
-                with open(path, 'rb') as handle:
-                    raw = handle.read(integrity.MAX_MANIFEST_BYTES + 1)
-                data = json.loads(raw)
-                integrity.manifest_items(data)
-                name = normalize_version_name(data.get('versionName'))
-                stamp = os.path.getmtime(path)
-                info.update(detected=True, version=str(data['buildCode']), app_version=str(data['appVersion']),
-                    version_name=name, matched_file=os.path.basename(path), sha256=hashlib.sha256(raw).hexdigest(),
-                    md5=hashlib.md5(raw).hexdigest(), file_mtime=stamp,
-                    file_mtime_str=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(stamp)),
-                    detail='PC本机只读探测完成；仅匹配已登记原生清单，不改业务版本')
-                break
-            except (OSError, ValueError, KeyError, TypeError) as error:
-                info['detail'] = str(error)
-        if info['detected']:
+                fingerprint = integrity._fingerprint(stat, handle)
+                key = (target, os.path.abspath(path), fingerprint, installed_only)
+                with _LOCK:
+                    if key == _DETECTED_CLIENT_IDENTITY:
+                        return copy.deepcopy(_DETECTED_CLIENT_INFO)
+                raw = handle.read(integrity.MAX_MANIFEST_BYTES + 1)
+                if len(raw) != stat.st_size or integrity._fingerprint(os.fstat(handle.fileno()), handle) != fingerprint:
+                    raise ValueError('客户端清单正在更新')
+            data = json.loads(raw)
+            integrity.manifest_items(data)
+            name = normalize_version_name(data.get('versionName'))
+            info.update(detected=True, version=str(data['buildCode']), app_version=str(data['appVersion']),
+                version_name=name, matched_file=os.path.basename(path), sha256=hashlib.sha256(raw).hexdigest(),
+                md5=hashlib.md5(raw).hexdigest(), file_mtime=stat.st_mtime,
+                file_mtime_str=time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(stat.st_mtime)),
+                detail='已只读探测 PC 本机清单，可匹配已登记的原生方案')
+            identity = key
             break
-    with _LOCK:
-        _DETECTED_CLIENT_INFO = copy.deepcopy(info)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            info['detail'] = str(error)
+    if remember:
+        with _LOCK:
+            _DETECTED_CLIENT_INFO = copy.deepcopy(info)
+            _DETECTED_CLIENT_IDENTITY = identity
     return info
+
+
+def find_client_installations():
+    """Inspect matching desktop shortcuts without changing their targets or saving a folder."""
+    if os.name != 'nt':
+        return []
+    import base64
+    import subprocess
+
+    script = r"""
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$shell = New-Object -ComObject WScript.Shell -ErrorAction Stop
+$targets = foreach ($kind in @('Desktop', 'CommonDesktopDirectory')) {
+    $folder = [Environment]::GetFolderPath($kind)
+    if ($folder) {
+        Get-ChildItem -LiteralPath $folder -Filter '*.lnk' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.BaseName -match '深空之眼|AetherGazer|AtherGazer' } |
+            ForEach-Object { try { $shell.CreateShortcut($_.FullName).TargetPath } catch {} }
+    }
+}
+ConvertTo-Json -InputObject @($targets | Where-Object { $_ }) -Compress
+"""
+    system_root = os.environ.get('SystemRoot')
+    if not system_root:
+        raise ValueError('无法定位系统 PowerShell，请手动指定游戏目录')
+    executable = Path(system_root) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    try:
+        result = subprocess.run([str(executable), '-NoProfile', '-NonInteractive', '-EncodedCommand',
+                                 base64.b64encode(script.encode('utf-16-le')).decode('ascii')],
+                                capture_output=True, encoding='utf-8', errors='replace',
+                                timeout=8, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        targets = json.loads(result.stdout)
+        if not isinstance(targets, list):
+            raise ValueError('快捷方式返回格式无效')
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise ValueError('无法读取服务端桌面快捷方式，请手动指定游戏目录') from exc
+
+    installations = {}
+    for target in targets:
+        path = _local_install_path(target)
+        if path is None or not path.is_file():
+            continue
+        for candidate in (path.parent, path.parent / 'AetherGazer'):
+            info = detect_client_resource_version(str(candidate), installed_only=True, remember=False)
+            if info['detected']:
+                installations.setdefault(os.path.normcase(info['game_dir']), info)
+    return list(installations.values())
 
 
 def apply_auto_client_version(custom_dir: Optional[str] = None, fallback_version: str = DEFAULT_VERSION) -> Tuple[str, dict]:
@@ -464,6 +535,8 @@ def get_assethash(platform: str = "pc", ver: Optional[str] = None) -> str:
 
 def _version_manifest(config, platform):
     manifests = config['assethash']
+    if platform in PLATFORM_CHANNEL_IDS:
+        return manifests.get(platform, '')
     return manifests.get(platform) or manifests.get('pc') or next(iter(manifests.values()))
 
 
@@ -652,7 +725,7 @@ def _check_official_manifest_target(platform, filename):
         raise integrity.IntegrityError('官方元数据与清单身份不一致')
 
 
-def prepare_voice_manifests(platform, main_filename, languages, *, target_checked=False):
+def prepare_voice_manifests(platform, main_filename, languages, *, target_checked=False, saved_main=False):
     """Save missing companion indexes for the exact official main manifest."""
     import cdn_proxy
     from cdn_download_index import voice_manifest_names
@@ -670,14 +743,20 @@ def prepare_voice_manifests(platform, main_filename, languages, *, target_checke
         elif not integrity.valid_file(path, integrity.ObjectSpec(name)):
             raise ValueError(f'同名语音清单校验失败：{name}')
     if missing:
-        if not target_checked:
+        if saved_main:
+            if not manifest_download_status(platform, main_filename)['valid']:
+                raise ValueError('本地主清单校验失败，无法补齐对应语音索引')
+        elif not target_checked:
             _check_official_manifest_target(platform, main_filename)
-        for name in missing:
-            cdn_proxy.download_verified(platform, name, folder, deadline=time.monotonic()+90)
+        if package in missing:
+            cdn_proxy.download_verified(platform, package, folder, deadline=time.monotonic()+90)
     with open(integrity.safe_path(folder, package), 'rb') as handle:
         entries = integrity.decode_manifest(handle.read(integrity.MAX_MANIFEST_BYTES + 1), package)['infos']
     if not set(languages).issubset(entry['name'] for entry in entries):
         raise ValueError('语音包总表缺少所选语种')
+    for name in hashes.values():
+        if name in missing:
+            cdn_proxy.download_verified(platform, name, folder, deadline=time.monotonic()+90)
     return len(missing)
 
 

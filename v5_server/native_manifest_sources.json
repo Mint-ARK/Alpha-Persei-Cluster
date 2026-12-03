@@ -1,6 +1,28 @@
 {
   "version": 1,
+  "defaults": {
+    "pc": "native-pc-419d365058ec",
+    "android": "native-android-da9ef437b47a",
+    "ios": "native-ios-fd5db716ec33"
+  },
   "sources": [
+    {
+      "id": "native-pc-4af2a0111d06",
+      "platform": "pc",
+      "channel_id": "9",
+      "assethash": "assethash_307_227_4af2a0111d0669c5b209324c615eae51.bytes",
+      "app_version": "307",
+      "resource_version": "227",
+      "version_name": "v5.2.1",
+      "sha256": "17baecb18286565961a288e0f6a7760e206166f4e2e9aef03425fae5db93d8af",
+      "voice_files": {
+        "voice_package_list_307_227.bytes": "91113b9bc743f380ad2562f6f0c020dbd0f620cba74cdce70864728d7c4f1a08",
+        "voice_hash_ja_30700227.bytes": "b639ef81d487845a5444a2bdc0b19d7e002b70cd9154177f426159a5eaff8a31",
+        "voice_hash_zh_30700227.bytes": "3fc7ced11c789de81da65a37463206a2ca725969ed3c97733b8f882f8d985b2e"
+      },
+      "provenance": "bundled-official",
+      "manual_only": true
+    },
     {
       "id": "native-pc-3807d27e1a6e",
       "platform": "pc",
@@ -150,6 +172,22 @@
       "provenance": "official-download",
       "registered_at": 1794569564295,
       "manual_only": true
+    },
+    {
+      "id": "native-pc-419d365058ec",
+      "platform": "pc",
+      "channel_id": "9",
+      "assethash": "assethash_307_334_9511a7ad55656197cbd72ac532c867ea.bytes",
+      "app_version": "307",
+      "resource_version": "334",
+      "version_name": "v5.3.6",
+      "sha256": "fcc63a741184f93f7aa4c23d91ecfcd24ad41fdbdc4c88bc4bc12513ac03e039",
+      "voice_files": {
+        "voice_package_list_307_334.bytes": "2832b467d3d2f6df5ec5cb4549a429f9c61c978634185e6aab329bebb51b0214",
+        "voice_hash_zh_30700334.bytes": "da17058bcf22e2f68059cf0a06ccc3f3ca3d504c091f814f40817eeecb667112",
+        "voice_hash_ja_30700334.bytes": "073a2979145a23c76de46f80218c0f077a1e79e24f15b92460d5e143365c2575"
+      },
+      "provenance": "bundled-official"
     }
   ],
   "excluded_candidates": [

@@ -3,11 +3,11 @@
  * 产出可以直接双击用浏览器打开的单文件脱机预览，并更新 GM 控制台与关于页。
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const targetDir = join(root, '..', 'static_web')
+const targetDir = process.argv[2] ? resolve(process.argv[2]) : join(root, '..', 'static_web')
 const htmlPath = join(targetDir, 'index.html')
 
 if (!existsSync(htmlPath)) {
@@ -17,9 +17,9 @@ if (!existsSync(htmlPath)) {
 
 const readAsset = (name) => readFileSync(join(targetDir, name.replace(/^\.?\//, '')), 'utf8')
 
-let html = readFileSync(htmlPath, 'utf8')
+const gmConsoleHtml = readFileSync(htmlPath, 'utf8')
 
-html = html.replace(/<script[^>]*\ssrc="([^"]+\.js)"[^>]*><\/script>/g, (_match, src) => {
+let html = gmConsoleHtml.replace(/<script[^>]*\ssrc="([^"]+\.js)"[^>]*><\/script>/g, (_match, src) => {
   const code = readAsset(src).replace(/<\/script/gi, '<\\/script')
   return `<script type="module">\n${code}\n</script>`
 })
@@ -34,22 +34,7 @@ writeFileSync(outPath, html, 'utf8')
 const kb = (Buffer.byteLength(html, 'utf8') / 1024).toFixed(0)
 console.log(`[inline] 单文件脱机预览已生成：${outPath} (${kb} KB)`)
 
-// 规范生成 GM 控制台标准入口（引用同级编译后的 app.js 与 app.css）
-const gmConsoleHtml = `<!doctype html>
-<html lang="zh-CN" data-theme="light">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>深空之眼 · GM 运维管理控制台</title>
-    <script type="module" crossorigin src="./app.js"></script>
-    <link rel="stylesheet" crossorigin href="./app.css">
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
-</html>
-`
+// 标准入口保留 index.html 的首帧主题初始化，并引用同级构建资源。
 writeFileSync(join(targetDir, 'gm_console.html'), gmConsoleHtml, 'utf8')
 
 // 规范生成 关于/协议面板标准入口

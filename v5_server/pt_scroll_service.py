@@ -64,8 +64,8 @@ def select_suit(ctx, uid, aid, suit):
     )
 
 
-def login_frames(db, uid, activities, encode):
-    now = int(time.time())
+def login_frames(db, uid, activities, encode, *, now_ts=None):
+    now = int(time.time() if now_ts is None else now_ts)
     frames = []
     for entry in activities:
         if not _open(entry, now):

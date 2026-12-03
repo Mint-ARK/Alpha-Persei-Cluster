@@ -10,6 +10,7 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
+  Code2,
   ExternalLink,
   HelpCircle,
   Lock,
@@ -22,14 +23,16 @@ import {
   Terminal,
   Wifi,
 } from 'lucide-react'
-import { IconBadge, PageHeader, Section } from '../components/kit'
+import { DataList, DataRow, IconBadge, PageHeader, Section } from '../components/kit'
+import ModelContributorsChart from '../components/ModelContributorsChart'
+import IDEContributorsGrid from '../components/IDEContributorsGrid'
 import { useTheme } from '../lib/theme'
 
 interface AgreementPanelProps {
   standalone?: boolean
 }
 
-type SubTabKey = 'support' | 'permission' | 'privacy' | 'terms'
+type SubTabKey = 'support' | 'permission' | 'privacy' | 'terms' | 'dev'
 
 export default function AgreementPanel({ standalone = false }: AgreementPanelProps) {
   const { resolved, setMode } = useTheme()
@@ -48,11 +51,11 @@ export default function AgreementPanel({ standalone = false }: AgreementPanelPro
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search)
       const tabParam = params.get('tab') as SubTabKey | null
-      if (tabParam && ['support', 'permission', 'privacy', 'terms'].includes(tabParam)) {
+      if (tabParam && ['support', 'permission', 'privacy', 'terms', 'dev'].includes(tabParam)) {
         return tabParam
       }
       const hash = window.location.hash.replace('#', '')
-      if (['support', 'permission', 'privacy', 'terms'].includes(hash)) {
+      if (['support', 'permission', 'privacy', 'terms', 'dev'].includes(hash)) {
         return hash as SubTabKey
       }
     }
@@ -64,7 +67,7 @@ export default function AgreementPanel({ standalone = false }: AgreementPanelPro
     const handleUrlChange = () => {
       const params = new URLSearchParams(window.location.search)
       const tabParam = params.get('tab') as SubTabKey | null
-      if (tabParam && ['support', 'permission', 'privacy', 'terms'].includes(tabParam)) {
+      if (tabParam && ['support', 'permission', 'privacy', 'terms', 'dev'].includes(tabParam)) {
         setActiveTab(tabParam)
       }
     }
@@ -149,6 +152,11 @@ export default function AgreementPanel({ standalone = false }: AgreementPanelPro
               <Tabs.Indicator />
               <BookOpen className="size-4" />
               <span>个人声明</span>
+            </Tabs.Tab>
+            <Tabs.Tab id="dev" className="flex-1 justify-center gap-2 py-2">
+              <Tabs.Indicator />
+              <Code2 className="size-4" />
+              <span>开发信息</span>
             </Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>
@@ -390,6 +398,40 @@ export default function AgreementPanel({ standalone = false }: AgreementPanelPro
               HELA
             </div>
           </div>
+        </Tabs.Panel>
+
+        {/* =========================================================================
+            Tab 5: 开发信息 (dev)
+           ========================================================================= */}
+        <Tabs.Panel id="dev" className="mt-4 space-y-6">
+          <Section title="关于组件与技术栈" description="控制面板构建版本与核心依赖信息">
+            <Card className="p-5">
+              <Card.Content className="gap-0">
+                <DataList>
+                  <DataRow label="面板版本" value={<span className="font-mono">v2.0.0</span>} />
+                  <DataRow label="UI 框架" value={<span className="font-mono">HeroUI v3.2.4</span>} />
+                  <DataRow label="React" value={<span className="font-mono">19</span>} />
+                  <DataRow label="Tailwind CSS" value={<span className="font-mono">v4</span>} />
+                  <DataRow label="数据通道" value="CQRS 无锁只读 / WAL 事务原子持久化" />
+                  <DataRow label="热载支持" value="公告/抽卡/商城/GM接口热刷新" />
+                </DataList>
+              </Card.Content>
+            </Card>
+          </Section>
+
+          <Section
+            title="参与本项目构建的模型"
+            description="统计了本项目中所有参与设计、问题解决、思路讨论、数据搜集、素材整理的模型贡献者，并按照贡献大小进行排名。没有他们，项目可能根本不会存在。"
+          >
+            <ModelContributorsChart />
+          </Section>
+
+          <Section
+            title="参与本项目构建的 IDE 与工程环境"
+            description="记录了在项目逆向工程、协议分析、底层调试、引擎解构、原生应用构建及智能体结对编码中发挥核心作用的 20 款关键工具与工作台，排名不分先后。"
+          >
+            <IDEContributorsGrid />
+          </Section>
         </Tabs.Panel>
       </Tabs>
     </div>

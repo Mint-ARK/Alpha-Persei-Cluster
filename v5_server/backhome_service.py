@@ -135,14 +135,33 @@ class BackHomeService:
 
     # ---- 登录洪流动态帧（generator.py 58001/58003/58027 委托）----
 
-    def get_login_concise_payload(self, uid, db):
+    def get_login_concise_payload(self, uid, db, *, now_ts=None):
         """sc_58001 游园街登录简要（41 档案英雄疲劳度、岗位、在售菜品、委托）。"""
         if hasattr(db, 'calculate_dorm_hero_fatigue_recovery'):
             try:
-                db.calculate_dorm_hero_fatigue_recovery(uid)
+                if now_ts is None:
+                    db.calculate_dorm_hero_fatigue_recovery(uid)
+                else:
+                    db.calculate_dorm_hero_fatigue_recovery(uid, now_ts=now_ts)
             except Exception as e:
                 logger.debug(f"[BackHome] 登录前疲劳恢复计算跳过: {e}")
-        return encode("sc_58001", db.get_backhome_concise(uid))
+        data = (db.get_backhome_concise(uid) if now_ts is None
+                else db.get_backhome_concise(uid, now_ts=now_ts))
+        return encode("sc_58001", data)
+
+    def get_dorm_information_payload(self, uid, db):
+        # The client reads these positions directly; -1 means no caption.
+        notices = {2001: [-1] * 5, 1001: [-1] * 7}
+        rows = db.query("SELECT info_id,param_idx,param FROM dorm_information WHERE uid=?", (uid,))
+        for row in rows:
+            fields = notices.get(row["info_id"])
+            index, param = row["param_idx"], row["param"]
+            if (fields is not None and type(index) is int and 1 <= index <= len(fields)
+                    and type(param) is int and -(1 << 31) <= param < (1 << 31)):
+                fields[index - 1] = param
+        return encode("sc_58063", {"content_list": [
+            {"id": notice_id, "content_params": fields} for notice_id, fields in notices.items()
+        ]})
 
     def get_detail_payload(self, uid, db):
         """sc_58003 游园街全量数据驱动。"""
@@ -885,6 +904,45 @@ class BackHomeService:
         return encode("sc_58195", {"sequence_list": sequence_list, "shared_sequence_list": []})
 
     @staticmethod
+    def _viewed_dance_ids(raw):
+        ids = (int(value) for value in (raw or "").split(",") if value.strip().isascii() and value.strip().isdigit())
+        return list(dict.fromkeys(value for value in ids if 0 < value <= 0xffffffff))
+
+    def get_dance_collection_payload(self, uid, db):
+        rows = db.query("SELECT collect_type,viewed_id_list FROM idol_dance_collection WHERE uid=?", (uid,))
+        viewed = {row["collect_type"]: row["viewed_id_list"] for row in rows}
+        return encode("sc_58203", {"collection_list": [
+            {"type": kind, "viewed_id_list": self._viewed_dance_ids(viewed.get(kind))}
+            for kind in (1, 3, 2)
+        ]})
+
+    def record_viewed_dance_action(self, uid, db, action_id):
+        row = db.get("idol_dance_collection", uid, "AND collect_type=2") or {}
+        viewed = self._viewed_dance_ids(row.get("viewed_id_list"))
+        if action_id not in viewed:
+            viewed.append(action_id)
+            db.upsert("idol_dance_collection", uid, {
+                "collect_type": 2, "viewed_id_list": ",".join(map(str, viewed)), "update_ts": int(time.time()),
+            }, keys=("uid", "collect_type"))
+
+    @staticmethod
+    def idol_pvp_stage_info(uid, db, *, overview=None):
+        if overview is None:
+            overview = db.get("idol_trainee", uid) or {}
+        stage = int(overview.get("pvp_stage_id") or 0)
+        refresh = int(overview.get("pvp_refresh_ts") or 0) if stage else 0
+        if not stage or not refresh:
+            saved = db.get("idol_pvp_stage", uid) or {}
+            saved_stage = int(saved.get("stage_id") or 0)
+            stage = stage or saved_stage
+            if saved_stage and stage == saved_stage:
+                refresh = refresh or int(saved.get("refresh_timestamp") or 0)
+        return {"stage_id": stage or 10013, "refresh_timestamp": refresh or 1786482000}
+
+    def get_idol_pvp_stage_payload(self, uid, db):
+        return encode("sc_58173", {"pvp_stage_info": self.idol_pvp_stage_info(uid, db)})
+
+    @staticmethod
     def exercise_times_info(db, uid, now_ts=None):
         from lazy_timer import get_daily_5am_ts
 
@@ -903,8 +961,6 @@ class BackHomeService:
         it_data = row[0] if row else {}
         attack_hero_id = int(it_data.get("attack_hero_id") or 1084)
         defend_hero_id = int(it_data.get("defend_hero_id") or 1084)
-        pvp_stage_id = int(it_data.get("pvp_stage_id") or 10013)
-        pvp_refresh_ts = int(it_data.get("pvp_refresh_ts") or 1786482000)
 
         hero_rows = db.query("SELECT hero_id, attr1, attr2, attr3, attr4, attr5 FROM idol_trainee_hero WHERE uid=?", (uid,)) or []
         hero_list = []
@@ -934,10 +990,7 @@ class BackHomeService:
             "defend_hero_id_list": [defend_hero_id],
             "hero_list": hero_list,
             "exercise_times_info": self.exercise_times_info(db, uid),
-            "pvp_stage_info": {
-                "stage_id": pvp_stage_id,
-                "refresh_timestamp": pvp_refresh_ts
-            },
+            "pvp_stage_info": self.idol_pvp_stage_info(uid, db, overview=it_data),
             "hero_pos_list": hero_pos_list
         })
 

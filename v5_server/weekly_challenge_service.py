@@ -502,12 +502,12 @@ def get_mythic_data(uid, db):
 
 # ----------------- 5. 多维变量 (Polyhedron) 数据构建 -----------------
 
-def get_polyhedron_data(uid, db, res_version=None):
+def get_polyhedron_data(uid, db, res_version=None, *, now_ts=None):
     """
     返回多维变量当期动态数据：
     - sc_18001: 完整多维变量大厅与终端数据（由 account.db 动态驱动）
     """
-    now = int(time.time())
+    now = int(time.time() if now_ts is None else now_ts)
     import res_version_manager
     activity_id = int(res_version_manager.get_version_config(res_version)["polyhedron_activity_id"])
     
@@ -550,7 +550,7 @@ def get_polyhedron_data(uid, db, res_version=None):
 
     # 6. 历程周期性刷新检测（仅重置维度偏移 Currency 45 与已领取记录）
     from polyhedron_service import PolyhedronRunManager
-    PolyhedronRunManager.check_and_refresh_policy_cycle(uid, db, activity_id=activity_id)
+    PolyhedronRunManager.check_and_refresh_policy_cycle(uid, db, activity_id=activity_id, now_ts=now)
 
     # 7. Meta 元数据（游戏局内状态、重置次数、红点等）
     meta = db.get("polyhedron_meta", uid, "AND activity_id=?", (activity_id,))

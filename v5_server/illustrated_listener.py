@@ -402,7 +402,7 @@ class IllustratedSyncService:
 
         cleared_stages = {int(cr["id"]) for cr in (cleared_stages_rows or [])}
 
-        from illustrated_story_service import read_archive_stories, read_oath_stories
+        from illustrated_story_service import read_archive_stories, read_captured_gallery_access, read_oath_stories
         archive_stories = read_archive_stories(db, uid)
         oath_stories = read_oath_stories(db, uid)
 
@@ -477,6 +477,12 @@ class IllustratedSyncService:
                     legit_pics.add(int(pic_id))
             legit_pics.update(stage_direct_pics)
 
+        captured_plots, captured_pics = read_captured_gallery_access(db, uid, cfg_pics)
+        # Capture evidence only affects gallery entries. It cannot seed
+        # storyline unlocks or derive additional pictures through those stories.
+        visible_plots = legit_plots | captured_plots
+        visible_pics = legit_pics | captured_pics
+
         # 5. 剧情对齐：资格与查看记录分开；必要索引写入失败须回滚整次同步。
         missing_plots = legit_plots - set(existing_plots.keys())
         if missing_plots:
@@ -488,10 +494,10 @@ class IllustratedSyncService:
             for pid in missing_plots:
                 existing_plots[pid] = 1
         for pid, cflag in existing_plots.items():
-            if pid not in legit_plots and cflag != 0:
+            if pid not in visible_plots and cflag != 0:
                 db.execute("UPDATE illustrated SET complete_flag=0 WHERE uid=? AND kind='plot' AND item_id=?", (uid, pid))
                 summary['plots_locked'] += 1
-            elif pid in legit_plots and cflag == 0:
+            elif pid in visible_plots and cflag == 0:
                 db.execute("UPDATE illustrated SET complete_flag=1 WHERE uid=? AND kind='plot' AND item_id=?", (uid, pid))
                 summary['plots_unlocked'] += 1
 
@@ -504,10 +510,10 @@ class IllustratedSyncService:
             for pid in missing_pics:
                 existing_pics[pid] = (0, 0, 1)
         for pid, (rec, view, cflag) in existing_pics.items():
-            if pid not in legit_pics and cflag != 0:
+            if pid not in visible_pics and cflag != 0:
                 db.execute("UPDATE illustrated SET complete_flag=0 WHERE uid=? AND kind='inbetweening' AND item_id=?", (uid, pid))
                 summary['pics_locked'] += 1
-            elif pid in legit_pics and cflag == 0:
+            elif pid in visible_pics and cflag == 0:
                 db.execute("UPDATE illustrated SET complete_flag=1 WHERE uid=? AND kind='inbetweening' AND item_id=?", (uid, pid))
                 summary['pics_unlocked'] += 1
 

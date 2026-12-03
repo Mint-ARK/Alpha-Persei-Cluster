@@ -154,7 +154,7 @@ class BoardTests(MemoryTests):
         import new_player_service
         class Policy:
             def __init__(self,*a):pass
-            def allows(self,cmd):return cmd==85035
+            def allows(self,cmd):return cmd in (85035,10201)
             def report(self,log):pass
             def allows_empty_default(self,*a):return True
         raw=[];calls=[]
@@ -166,6 +166,10 @@ class BoardTests(MemoryTests):
         capture=codec.encode('sc_85035',dict(chapter_id=4080502))
         self.db.execute('INSERT INTO login_push(seq,cmd,header,payload,dynamic) VALUES(1,85035,?,?,0)',
                         (generator.build_frame(85035,capture)[:11],capture))
+        from schema_default import build
+        completion = build('sc_10201')
+        self.db.execute('INSERT INTO login_push(seq,cmd,header,payload,dynamic) VALUES(2,10201,?,?,0)',
+                        (generator.build_frame(10201,completion)[:11],completion))
         stubs={
             'new_player_login_policy':SimpleNamespace(LoginPolicy=Policy),
             'birthday_service':SimpleNamespace(ensure_official_mail=lambda *a:False),

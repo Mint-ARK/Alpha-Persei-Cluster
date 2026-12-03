@@ -184,7 +184,7 @@ class RelayTests(unittest.TestCase):
             self.assert_closed()
 
     def test_modes_legacy_switch_and_local_cache_precedence(self):
-        with patch.dict(sys.modules, resource_distribution=SimpleNamespace(resolve_resource=lambda *a: (False, None))), patch.object(cdn, 'find_cached_file', return_value=None), patch.object(cdn, 'stream_upstream_and_cache', return_value='cache') as save:
+        with patch.dict(sys.modules, resource_distribution=SimpleNamespace(resolve_resource=lambda *a, **kw: (False, None))), patch.object(cdn, 'find_cached_file', return_value=None), patch.object(cdn, 'stream_upstream_and_cache', return_value='cache') as save:
             cdn.set_capture_mode('off')
             self.assertEqual(cdn.handle_resource_request('/android/resources/' + self.name).status_code, 404)
             cdn.set_capture_mode('relay')
@@ -199,7 +199,7 @@ class RelayTests(unittest.TestCase):
             self.assertEqual(cdn.get_capture_mode(), 'off')
             with self.assertRaises(ValueError):
                 cdn.set_capture_mode('invalid')
-        with patch.dict(sys.modules, resource_distribution=SimpleNamespace(resolve_resource=lambda *a: (False, None))), patch.object(cdn, 'find_cached_file', return_value='existing'), patch.object(cdn, 'serve_local_stream', return_value='local'):
+        with patch.dict(sys.modules, resource_distribution=SimpleNamespace(resolve_resource=lambda *a, **kw: (False, None))), patch.object(cdn, 'find_cached_file', return_value='existing'), patch.object(cdn, 'serve_local_stream', return_value='local'):
             cdn.set_capture_mode('relay')
             self.assertEqual(cdn.handle_resource_request('/android/resources/' + self.name), 'local')
 

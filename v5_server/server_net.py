@@ -48,6 +48,7 @@ def set_host_ip(ip):
 
 
 _LATEST_CLIENT_PLATFORM = ["pc"]
+_LOOPBACK_PEERS = ('127.0.0.1', '::1')
 _PC_INSTALL_URLS = {
     '307': 'https://packaging.ys4fun.com/packagepc/prod/307/AetherGazer_zh_cn_ali_prod_307_210_3_windows_limit_sdk_release_W12000000_5FF9A0158EA7C050D03D419F16DB8625.zip',
     '308': 'https://packaging.ys4fun.com/packagepc/prod/308/AetherGazer_zh_cn_ali_prod_308_301_6_windows_limit_sdk_release_W12000000_5A998C200FB8FBDB86E4D28EE49B942A.zip',
@@ -151,6 +152,7 @@ def _resolve_static_web_file(static_web_dir, request_path):
 # ---------------- 在线游戏客户端 TCP 长连接管理 (Online Game Connections) ----------------
 
 _online_conns_lock = threading.Lock()
+_ai_sticker_delivery_lock = threading.Lock()
 _online_game_conns = {}  # uid (int) -> set of conn
 
 # A gateway socket only hands the client over to game TCP. Keep it until the
@@ -238,10 +240,15 @@ def unregister_game_conn(conn, uid=None):
                 _online_game_conns.pop(u, None)
 
 
-def get_online_uids():
-    """获取当前所有在线客户端 UID 列表。"""
+def get_online_uids(save_path=None):
+    """获取当前在线 UID，可按已挂载存档路径过滤。"""
+    expected = os.path.normcase(os.path.abspath(save_path)) if save_path else None
     with _online_conns_lock:
-        return list(_online_game_conns.keys())
+        if expected is None:
+            return list(_online_game_conns)
+        return [uid for uid, conns in _online_game_conns.items()
+                if any((path := getattr(getattr(conn, 'db', None), 'path', None))
+                       and os.path.normcase(os.path.abspath(path)) == expected for conn in conns)]
 
 
 def run_while_save_offline(path, uid, action, *, busy_message='请先退出这个存档的游戏账号，再重置本期'):
@@ -379,6 +386,64 @@ def push_ai_proactive_message(uid, char_id, message_id, message, expected_db):
     return delivered
 
 
+def push_pending_ai_stickers(uid, expected_db):
+    """Deliver persisted Web stickers to ready game connections on the same save."""
+    uid = int(uid)
+    with _ai_sticker_delivery_lock:
+        with _online_conns_lock:
+            conns = [conn for conn in _online_game_conns.get(uid, ())
+                     if getattr(conn, "db", None) is expected_db and getattr(conn, "login_ready", False)]
+        if not conns:
+            return
+        try:
+            users = expected_db.query("SELECT nick,portrait,icon_frame FROM users WHERE uid=?", (uid,))
+            if not users:
+                return
+            user = users[0]
+            pending = expected_db.query(
+                "SELECT m.item_id, f.msg_id, f.peer_uid, f.content, f.timestamp "
+                "FROM ops_common m JOIN friend_chat f ON f.uid=m.uid "
+                "AND f.msg_id=json_extract(m.value_json,'$.msg_id') "
+                "WHERE m.uid=? AND m.kind='ai_chat_sticker' AND f.sender_uid=? "
+                "AND json_extract(m.value_json,'$.pending')=1 ORDER BY f.msg_id",
+                (uid, uid),
+            )
+            for row in pending:
+                message = {
+                    "chat_base_info": {
+                        "id": uid,
+                        "user_profile_base": {
+                            "nick": user["nick"] or f"管理员{uid}",
+                            "icon": int(user["portrait"] or 1084),
+                            "icon_frame": int(user["icon_frame"] or 2001),
+                        },
+                        "type": 2,
+                        "content": row["content"],
+                        "timestamp": row["timestamp"],
+                        "msg_id": row["msg_id"],
+                        "ip_location": "同服",
+                        "jump_link": "",
+                    },
+                    "receive_uid": row["peer_uid"],
+                }
+                delivered = False
+                for conn in conns:
+                    try:
+                        payload = conn.codec_encode("sc_19039", {"friend_msg_list": [message]})
+                        if payload and conn.send_push(19039, payload) is True:
+                            delivered = True
+                    except Exception:
+                        _logger_log("[AIChat] 原生表情推送失败，等待重新投递", "WARN")
+                if delivered:
+                    expected_db.execute(
+                        "UPDATE ops_common SET value_json=json_set(value_json,'$.pending',0) "
+                        "WHERE uid=? AND kind='ai_chat_sticker' AND item_id=?",
+                        (uid, row["item_id"]),
+                    )
+        except Exception:
+            _logger_log("[AIChat] 读取或更新待投递表情失败", "WARN")
+
+
 class GameHandler(socketserver.StreamRequestHandler):
     """game TCP 连接处理：收帧 → CORE 分发 → 组帧回发。
     server 属性由 ThreadedServer 装配注入（core/db/generator/codec/replay/material/frame_delay）。"""
@@ -478,16 +543,22 @@ class GameHandler(socketserver.StreamRequestHandler):
                     if cmd == 10200:
                         conn.login_ready = False
                         import login as _login
-                        _login.send_login_flood(
+                        sent, _ = _login.send_login_flood(
                             self.request, self.server.db, conn.uid,
                             self.server.generator, frame_delay=self.server.frame_delay,
-                            log=self.server.core.log)
+                            log=self.server.core.log,
+                            shuffle_frames=getattr(self.server, 'shuffle_login_frames', False),
+                            prewarm=getattr(self.server, 'login_prewarm', None),
+                            handler_ctx=conn.to_handler_ctx())
+                        if sent == 0:
+                            return
                         # 登录洪流完成：标记全量初始化帧已下发首次初态基准
                         for _init_sc in FULL_SYNC_FRAMES:
                             sent_sc_counts[_init_sc] = max(1, sent_sc_counts[_init_sc])
                         # [Boss Directive] 登录洪流下发完毕，广播/注册激活在线体力主动定时器与长连接连接池
                         register_game_conn(conn, conn.uid)
                         conn.login_ready = True
+                        push_pending_ai_stickers(conn.uid, conn.db)
                         try:
                             import ai_proactive_service  # registers GAME_LOGIN_READY subscriber
                             from event_bus import Events, bus
@@ -516,7 +587,7 @@ class GameHandler(socketserver.StreamRequestHandler):
                             pass
                         try:
                             from client_version import resolve
-                            binding = resolve(dec_up)
+                            binding = resolve(dec_up, local_pc=self.client_address[0] in _LOOPBACK_PEERS)
                             conn.client_platform = binding['platform']
                             conn.resource_version = binding['version']
                             _versions.enter_connection_version(conn.resource_version)
@@ -937,7 +1008,8 @@ def start_gateway_server(port, core, db, generator, codec_encode, codec_decode,
 
 # ---------------- HTTPS 层（Flask：原生 SDK 服务 + 直通登录 + 区服列表） ----------------
 
-def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=None):
+def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=None, *,
+                    https_port=None, battle_port=None, start_time=None):
     """构建 Flask HTTPS 应用（原生 SDK 服务 + 直通鉴权 + 区服列表 + 官方 CDN 动态抓包代理）。
 
     1. 支持 Token 快速登录（秒进游戏，杜绝超时与降级验证码）
@@ -954,19 +1026,48 @@ def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=N
     install_admin_guard(app)
     idx = material.get("http_index") or {} if (material and isinstance(material, dict)) else {}
     lan_ip = host_ip or _HOST_IP[0] or get_host_ip()
-    pc_base_versions = collections.OrderedDict()
-    pc_base_lock = threading.Lock()
+    startup_app_versions = collections.OrderedDict()
+    startup_app_lock = threading.Lock()
 
-    def pc_startup_peer():
+    def startup_peer():
         peer = request.remote_addr or ''
-        local = peer in ('127.0.0.1', '::1')
-        forwarded = request.headers.get('X-Real-IP') if local else None
-        return forwarded or peer, local and not forwarded and not request.headers.get('X-Forwarded-For')
+        local = peer in _LOOPBACK_PEERS
+        if local:
+            forwarded = request.headers.get('X-Real-IP')
+            if forwarded or request.headers.get('X-Forwarded-For'):
+                # Without the proxy's client address, don't share the local hint's cache key.
+                return forwarded or '', False
+        return peer, local
+
+    def remember_startup_app(platform, peer, version):
+        key = (platform, peer)
+        with startup_app_lock:
+            now = time.monotonic()
+            conflict_until = 0
+            previous = startup_app_versions.get(key)
+            if previous:
+                last_version, last_expiry, conflict_until = previous
+                if last_version != version:
+                    # Two devices can share one address. Keep the hint ambiguous while both reports are fresh.
+                    conflict_until = max(conflict_until, last_expiry)
+            startup_app_versions[key] = (version, now + 120, conflict_until)
+            startup_app_versions.move_to_end(key)
+            if len(startup_app_versions) > 1024:
+                startup_app_versions.popitem(last=False)
+
+    def startup_app_hint(platform, peer):
+        with startup_app_lock:
+            hint = startup_app_versions.get((platform, peer))
+            now = time.monotonic()
+            if hint and hint[1] > now:
+                return (None, 'ambiguous') if hint[2] > now else (hint[0], 'gateway')
+        return None, 'unavailable'
 
     # 注册 GM 控制台统一 API 蓝图
     try:
         from gm_api import gm_bp, init_gm_api
-        init_gm_api(core=core, game_port=game_port, gw_port=gw_port, host_ip=lan_ip)
+        init_gm_api(core=core, game_port=game_port, gw_port=gw_port, host_ip=lan_ip,
+                    https_port=https_port, battle_port=battle_port, start_time=start_time)
         app.register_blueprint(gm_bp, url_prefix="/api/gm")
         # Existing launcher versions poll this legacy URL every 1.5 seconds.
         # Reuse the read-only GM endpoint instead of the noisy SDK catch-all.
@@ -1140,26 +1241,9 @@ def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=N
                         resp.headers["Access-Control-Allow-Origin"] = "*"
                         return resp
 
-        # 5. GM 控制台后端 API：发送邮件 (/api/gm/send_mail)
-        if path == "/api/gm/send_mail":
-            from account_db import get_db
-            from mail_service import gm_mail_attachment_restriction
-            db = get_db()
-            data = request.get_json(silent=True) or {}
-            target_uid = data.get("uid") or _gen.DEFAULT_UID
-            title = data.get("title") or "【隐科组】战备物资补给"
-            content = data.get("content") or "亲爱的管理员，物资已送达！"
-            attachments = data.get("attachments") or []
-            for it in attachments:
-                aid = int(it.get("id") or it.get("item_id") or 0) if isinstance(it, dict) else (int(it[0]) if isinstance(it, (list, tuple)) and len(it) > 0 else 0)
-                reason = gm_mail_attachment_restriction(db, aid)
-                if reason:
-                    return jsonify({"code": 10001, "msg": reason})
-            if db:
-                mid = db.send_gm_mail(target_uid, title, content, attachments)
-                print(f"[GM] 成功向 UID {target_uid} 发送邮件 mid={mid}: {title} (附件={len(attachments)} 项)", flush=True)
-                return jsonify({"code": 0, "msg": "success", "mail_id": mid})
-            return jsonify({"code": 1, "msg": "db_not_ready"})
+        # Both aliases must use the GM blueprint's save binding and write backup.
+        if path in ("/api/gm/mail/send", "/api/gm/send_mail"):
+            return jsonify({"code": 1, "msg": "当前存档的邮件接口未就绪"}), 503
 
         # 6. GM 控制台后端 API：获取状态 (/api/gm/status) 与 切换抓包器 (/api/gm/toggle_capture)
         if path == "/api/gm/toggle_capture":
@@ -1467,7 +1551,8 @@ def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=N
             if fn and fn not in ("geetest.html", "notice_cfg.json", "sdk_config.json", "sdk_agreement.json"):
                 upstream_host = host if ("download" in host) else "download-eo.ys4fun.com"
                 return cdn_proxy.handle_resource_request(
-                    path=path, host=upstream_host, query=qs, headers=dict(request.headers)
+                    path=path, host=upstream_host, query=qs, headers=dict(request.headers),
+                    local_pc=startup_peer()[1],
                 )
 
         # 8. Geetest HTML 页面 (webstatic.ys4fun.com)
@@ -1526,19 +1611,13 @@ def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=N
         if "gateway/get" in path or path.endswith("/gateway/get") or path.endswith("/gateway/get/"):
             action = request.args.get("action", "")
             if action == "base" or "action=base" in qs:
-                version = request.args.get('version', '').strip()
-                peer, direct_local = pc_startup_peer()
-                platform_hint = request.args.get('platformType', '').lower()
-                agent = ua.lower()
-                windows = platform_hint == 'pc' or (not platform_hint and 'windows' in agent)
-                local_unknown = direct_local and not platform_hint and not any(
-                    marker in agent for marker in ('iphone', 'ipad', 'ios', 'darwin', 'android', 'cfnetwork'))
-                if peer and version.isascii() and version.isdecimal() and 0 < len(version) <= 4 and (windows or local_unknown):
-                    with pc_base_lock:
-                        pc_base_versions[peer] = (version, time.monotonic() + 120)
-                        pc_base_versions.move_to_end(peer)
-                        if len(pc_base_versions) > 1024:
-                            pc_base_versions.popitem(last=False)
+                from client_version import http_platform, parse_app_version
+                version = parse_app_version(request.args.get('version'))
+                peer, direct_local = startup_peer()
+                default_platform = 'pc' if direct_local and not request.args.get('platformType') else None
+                platform = http_platform(request, default=default_platform)
+                if peer and platform and version:
+                    remember_startup_app(platform, peer, version)
                 return jsonify({
                     "errorCode": "0",
                     "data": {
@@ -1947,23 +2026,23 @@ def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=N
             known_channels = {'9': ('pc',), '7': ('ios', 'android')}
             if plat in ('pc', 'android', 'ios') and chid in known_channels and plat not in known_channels[chid]:
                 return jsonify({'errorCode': '1', 'errorMsg': '平台与渠道不匹配', 'data': []})
-            from client_version import http_platform
+            from client_version import http_platform, parse_app_version
             cur_plat = http_platform(request)
             is_ios, is_android = cur_plat == 'ios', cur_plat == 'android'
 
             record_client_platform(cur_plat)
 
             import resource_distribution
-            explicit_app = (request.args.get('appVersion') or request.form.get('appVersion')
-                            or req_json.get('appVersion'))
-            if explicit_app is None and cur_plat == 'pc':
-                peer, _ = pc_startup_peer()
-                with pc_base_lock:
-                    hint = pc_base_versions.get(peer)
-                    if hint and hint[1] > time.monotonic():
-                        explicit_app = hint[0]
+            explicit_app = (parse_app_version(request.args.get('appVersion'))
+                            or parse_app_version(request.form.get('appVersion'))
+                            or parse_app_version(req_json.get('appVersion')))
+            peer, direct_local = startup_peer()
+            app_hint_source = 'sdk'
+            if explicit_app is None:
+                explicit_app, app_hint_source = startup_app_hint(cur_plat, peer)
             try:
-                manifests = resource_distribution.distribution_entries(cur_plat, explicit_app)
+                manifests = resource_distribution.distribution_entries(cur_plat, explicit_app,
+                                                                       local_pc=cur_plat == 'pc' and direct_local)
                 target_install_version = (manifests[0]['install_version'] if manifests else
                                           resource_distribution.get_effective_app_version(cur_plat, explicit_app))
             except (ValueError, OSError) as error:
@@ -1981,7 +2060,9 @@ def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=N
                     assethash=manifest['assethash'], batchId=0))
             print(f'[SDK] {cur_plat} 渠道{chid or resource_distribution.CHANNELS[cur_plat]} '
                   f'资源方案: {[m["profile_id"] for m in manifests]} '
-                  f'匹配底包: {[m["app_version"] for m in manifests]} 安装包: {target_install_version or "无"}', flush=True)
+                  f'选择来源: {[m["selection_source"] for m in manifests]} '
+                  f'匹配底包: {[m["app_version"] for m in manifests]} 安装包: {target_install_version or "无"} '
+                  f'底包提示来源: {app_hint_source}', flush=True)
             # An auto request without an installed build cannot be offered an update.
             if target_install_version is None:
                 return jsonify({'errorCode': '0', 'data': entries})
@@ -2038,12 +2119,18 @@ def build_https_app(core, material=None, game_port=8105, gw_port=8102, host_ip=N
     return app
 
 
+HTTPS_STATE_KEY = 'V5_HTTPS_STATE'
+
+
 def start_https(app, port, cert_file=None, key_file=None, *, http_port=80, bind_ip="0.0.0.0"):
     """启动 Flask HTTPS（SDK 层）。端口 443 需管理员。
     证书：默认用 v5 目录的 sdk_cert.pem/sdk_key.pem（客户端需信任该证书）。"""
+    status = getattr(app, 'config', {})
+    status[HTTPS_STATE_KEY] = 'unknown'
     cert_file = cert_file or os.path.join(os.path.dirname(os.path.abspath(__file__)), "sdk_cert.pem")
     key_file = key_file or os.path.join(os.path.dirname(os.path.abspath(__file__)), "sdk_key.pem")
     if not (os.path.exists(cert_file) and os.path.exists(key_file)):
+        status[HTTPS_STATE_KEY] = 'error'
         raise FileNotFoundError(f"证书缺失: {cert_file} / {key_file}")
     ssl_ctx = (cert_file, key_file)
 
@@ -2091,17 +2178,22 @@ def start_https(app, port, cert_file=None, key_file=None, *, http_port=80, bind_
 
     try:
         srv_https = make_server(bind_ip, port, app, request_handler=_FilteredWSGIRequestHandler, ssl_context=ssl_ctx, threaded=True)
+        status[HTTPS_STATE_KEY] = 'ready'
         try:
             srv_https.socket.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 2 * 1024 * 1024)
         except Exception:
             pass
         srv_https.serve_forever()
-    except Exception as e:
+    except (Exception, SystemExit) as e:
+        status[HTTPS_STATE_KEY] = 'error'
         print(f"[V5] HTTPS:{port} 异常: {e}")
+    finally:
+        if status[HTTPS_STATE_KEY] == 'ready':
+            status[HTTPS_STATE_KEY] = 'unknown'
 
 
 def start_game_server(port, core, db, generator, codec_encode, codec_decode,
-                      replay=None, material=None, frame_delay=0.0):
+                      replay=None, material=None, frame_delay=0.0, *, shuffle_login_frames=False):
     """启动 game TCP 服务器（main 装配用）。返回 server 对象（serve_forever 前）。"""
     srv = ThreadedServer(("0.0.0.0", port), GameHandler)
     srv.core = core
@@ -2112,6 +2204,7 @@ def start_game_server(port, core, db, generator, codec_encode, codec_decode,
     srv.replay = replay
     srv.material = material
     srv.frame_delay = frame_delay
+    srv.shuffle_login_frames = shuffle_login_frames
     srv.game_port = port
 
     # 启动体力高精度主动定时器后台守护线程

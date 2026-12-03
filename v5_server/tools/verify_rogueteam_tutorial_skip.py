@@ -67,6 +67,34 @@ class LoginTests(RogueLoginTests):
         self.mark()
         self.assertEqual(self.prepare(original, uid=UID + 1), (original, {}))
 
+    def test_tutorial_keeps_native_start_evidence_after_run_ends(self):
+        self.start()
+        self.set(in_game=0)
+        before = self.state()
+        policy = SimpleNamespace(allows=lambda cmd: cmd == 88029)
+        rows = self.rows()
+        result, payloads = recovery.prepare_login_frames(rows, self.db, UID, generator, policy)
+        self.assertEqual([row[1] for row in result], [88029, 10201])
+        self.assertEqual(codec.decode(payloads[88029], 'sc_88029'), dict(template_id=100001, finish_guide=1))
+        self.assertEqual(self.state(), before)
+
+    def test_tutorial_pilot_keeps_the_map_switch_before_the_run(self):
+        from login_plan_providers import build_rogue_frames
+        from login_planner import FrameKey, LoginContext, PILOT_SLOTS, PlannedFrame, assemble_login_plan
+        from rogueteam_service import RogueTeamService
+
+        self.start()
+        allowed = recovery.OWNED_COMMANDS | {88029, 23015, 23009}
+        context = LoginContext(self.db, UID, '229', 1795651200,
+                               frozenset(key.cmd for key in PILOT_SLOTS if key.cmd not in allowed))
+        pending = [(88221, {'sign': 1}), (88023, {'event_id': 30010, 'opt_list': [{'opt_id': 300101}]})]
+        with patch.object(RogueTeamService, 'pending_frames', return_value=pending):
+            frames = list(build_rogue_frames(context))
+        frames.extend(PlannedFrame(FrameKey(cmd), b'', 'fixture') for cmd in (23015, 23009))
+        plan = assemble_login_plan(context, reversed(frames))
+        commands = [frame.key.cmd for frame in plan.frames]
+        self.assertEqual(commands, [23015, 23009, 88029, 88315, 88211, 88221, 88001, 88013, 88019, 88023, 10201])
+
     def test_tutorial_empty_guide_frame_fails_without_mutating_state_or_input(self):
         self.mark()
         original = self.rows()

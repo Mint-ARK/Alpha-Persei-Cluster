@@ -85,6 +85,18 @@ class CalendarTests(MemoryTests):
         self.assertGreater(self.data()['total_explore_c'], 987)
         self.assertEqual([q['area_id'] for q in self.db.get_admin_cat_queues(UID)], [10002])
 
+    def test_login_clock_controls_weekly_snapshot(self):
+        self.now = stamp('2026-11-09T04:59:59')
+        self.seed(weekly_time=6, weekly_reward_state=1, weekly_scene_open=1)
+        before = codec.decode(generator.gen_payload(67001, uid=UID, db=self.db, now_ts=self.now),
+                              'sc_67001')
+        after = codec.decode(generator.gen_payload(67001, uid=UID, db=self.db, now_ts=self.now + 1),
+                             'sc_67001')
+        self.assertEqual((before['weekly_reward_state'], before['weekly_scene_open']), (1, 1))
+        self.assertEqual((after['weekly_reward_state'], after['weekly_scene_open']), (0, 0))
+        self.assertEqual(after['weekly_time'], 6)
+        self.assertEqual(self.data()['last_weekly_reset_ts'], self.now + 1)
+
     def test_same_day_two_queues_and_failed_dispatch_do_not_add_days(self):
         self.assertEqual(self.dispatch()[0]['result'], 0)
         before = self.state()

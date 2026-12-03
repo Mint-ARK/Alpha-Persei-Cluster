@@ -89,6 +89,7 @@ function saveDraft(draft: MailDraftAttachment[]) {
   if (typeof window === 'undefined') return
   try {
     localStorage.setItem(STORAGE_KEY_MAIL_DRAFT, JSON.stringify(draft))
+    window.dispatchEvent(new Event('mail-draft-updated'))
   } catch (e) {
     console.error('保存邮件附件草稿失败:', e)
   }

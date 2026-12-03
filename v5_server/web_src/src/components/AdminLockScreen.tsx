@@ -65,7 +65,7 @@ export default function AdminLockScreen() {
   }
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center bg-background px-4 py-8 text-foreground select-none">
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-center bg-transparent px-4 py-8 text-foreground select-none">
       {/* 右上角主题切换小控件 */}
       <div className="absolute top-5 right-5">
         <Button

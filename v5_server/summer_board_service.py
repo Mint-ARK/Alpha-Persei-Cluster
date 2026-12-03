@@ -15,9 +15,62 @@ CFG=json.loads(Path(__file__).with_name('summer_board_contract.json').read_text(
 LEVELS={int(i):v for i,v in CFG['levels'].items()}
 ATTRIBUTES={int(i):v for i,v in CFG['attributes'].items()}
 STATE_KEY='summer_board_v1'
+HINT_KIND = 'summer_board_hint'
+CONDITION_IDS = frozenset((1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 21, 22, 31, 32, 33, 34))
+NOTE_KEYS = frozenset(int(key) for key, task in CFG['external_tasks'].items()
+                      if task['activity_id'] == 280026 and task['type'] == 1004)
 
 
 def _uint(value):return type(value) is int and 0<=value<=0xffffffff
+
+
+def _valid_hint(condition_id, key, value):
+    return (type(condition_id) is int and condition_id in CONDITION_IDS and type(key) is int
+            and (key in (1, 2) or condition_id == 4 and (key == 3 or key in NOTE_KEYS))
+            and type(value) is int and value in (0, 1))
+
+
+def hint_payload(db, uid, recorded=()):
+    hints = {}
+    for packet in recorded:
+        if not isinstance(packet, dict) or not isinstance(packet.get('opt_list'), list):
+            continue
+        for entry in packet['opt_list']:
+            if not isinstance(entry, dict) or not isinstance(entry.get('opt'), list):
+                continue
+            for opt in entry['opt']:
+                if isinstance(opt, dict) and _valid_hint(entry.get('id'), opt.get('key'), opt.get('value')):
+                    hints.setdefault(entry['id'], {})[opt['key']] = opt['value']
+
+    for row in db.query('SELECT item_id,value_json FROM ops_common WHERE uid=? AND kind=?', (uid, HINT_KIND)):
+        try:
+            condition_id, key = map(int, row['item_id'].split(':'))
+            value = json.loads(row['value_json'])
+        except (TypeError, ValueError):
+            continue
+        if _valid_hint(condition_id, key, value):
+            hints.setdefault(condition_id, {})[key] = value
+
+    return {'opt_list': [{'id': condition_id, 'opt': [{'key': key, 'value': value}
+                                                    for key, value in sorted(values.items())]}
+                         for condition_id, values in sorted(hints.items())]}
+
+
+@operation
+class RecordBoardHintOp(Operation):
+    cmd = 85106
+    no_reply = True
+
+    def apply(self, data, ctx):
+        opt = data.get('opt')
+        condition_id = data.get('id')
+        require(isinstance(opt, dict) and _valid_hint(condition_id, opt.get('key'), opt.get('value')),
+                '棋盘提示标记无效')
+        ctx.db.upsert('ops_common', self.uid, {'kind': HINT_KIND, 'item_id': f"{condition_id}:{opt['key']}",
+                                              'value_json': str(opt['value'])}, keys=('uid', 'kind', 'item_id'))
+
+    def respond(self, result, data, ctx):
+        return []
 
 
 def _position(value):
@@ -89,8 +142,9 @@ def save(db,uid,extra,state):
     db.execute('UPDATE users SET extra=? WHERE uid=?',(json.dumps(extra,ensure_ascii=False),uid))
 
 
-def system_payload(db,uid):
-    _,state=read(db,uid)
+def system_payload(db,uid,state=None):
+    if state is None:
+        _,state=read(db,uid)
     return dict(chapter_id=state['active']['chapter_id'] if state['active'] else 0)
 
 

@@ -13,6 +13,7 @@ SCHEMA[msg_name] = {field_num: {name, number, type, label, ref}}。
 import os
 import struct
 import sys
+from threading import Lock
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 if BASE not in sys.path:
@@ -25,11 +26,16 @@ if os.path.exists(legacy_analysis_path) and legacy_analysis_path not in sys.path
 import decode_schema as ds  # noqa: E402
 
 _SCHEMA_READY = False
+_SCHEMA_LOCK = Lock()
 
 
 def _ensure_schema():
     global _SCHEMA_READY
-    if not _SCHEMA_READY:
+    if _SCHEMA_READY:
+        return
+    with _SCHEMA_LOCK:
+        if _SCHEMA_READY:
+            return
         ds.ensure_schema()
         # ChangeBossHeroTeam(45108/45110)仍由Lua调用，但基线p45描述缺少
         # 这四个消息。补充旧服务端入口使用的id + heroes_cfg兼容格式；
@@ -272,17 +278,22 @@ def _warn_drop(msg_name, key):
         pass
 
 
+_SINGLE_BYTE_VARINTS = tuple(bytes((value,)) for value in range(128))
+
+
 def _varint(v):
-    v = v & 0xFFFFFFFFFFFFFFFF if v < 0 else v
-    out = b""
-    while True:
-        b = v & 0x7F
+    if v < 0:
+        v &= 0xFFFFFFFFFFFFFFFF
+    if v < 0x80:
+        return _SINGLE_BYTE_VARINTS[v]
+    if v < 0x4000:
+        return bytes(((v & 0x7F) | 0x80, v >> 7))
+    out = bytearray()
+    while v >= 0x80:
+        out.append((v & 0x7F) | 0x80)
         v >>= 7
-        if v:
-            out += bytes([b | 0x80])
-        else:
-            out += bytes([b])
-            return out
+    out.append(v)
+    return bytes(out)
 
 
 def _tag(field_num, wt):
@@ -301,14 +312,28 @@ def _zigzag(v, bits=64):
     return v * 2
 
 
-def _encode_value(fdef, value):
-    """按字段类型编码单个值（fdef 含 type/label/ref）。返回 None 表示跳过（类型不匹配）。
-
-    注意：本函数产出的字节必须与 _wt_of 给出的 wire type 一致，否则帧畸形、
-    客户端从该字段起整段解析错位。float/double/fixed/sint 以前双错（值走 varint、
-    tag 标 WT_LEN），已在此统一。
-    """
-    t = fdef.get("type", "")
+def _encode_value(t, ref, value):
+    """编码单个字段的值，返回 None 表示跳过类型不匹配的值。"""
+    if t in VARINT_TYPES:
+        if type(value) is int:
+            v = value
+        elif isinstance(value, str):
+            try:
+                v = int(value)
+            except ValueError:
+                return None  # 嵌套 message 被 decode 成 hex 串但 schema 误标 varint——跳过
+        else:
+            v = int(value) if value is not None else 0
+        if t in ZIGZAG_TYPES:
+            return _varint(_zigzag(v))
+        # 负数 int32/int64 必须符号扩展为 64 位 10 字节 varint。
+        if v < 0:
+            v &= 0xFFFFFFFFFFFFFFFF
+        elif t in ("uint32", "int32", "enum"):
+            v &= 0xFFFFFFFF
+        elif t in ("uint64", "int64"):
+            v &= 0xFFFFFFFFFFFFFFFF
+        return _varint(v)
     if t in FIXED64_TYPES:
         try:
             if t == "double":
@@ -327,27 +352,6 @@ def _encode_value(fdef, value):
             return struct.pack("<I", int(value or 0) & 0xFFFFFFFF)
         except Exception:
             return struct.pack("<I", 0)
-    if t in VARINT_TYPES:
-        if isinstance(value, bool):
-            v = int(value)
-        elif isinstance(value, str):
-            try:
-                v = int(value)
-            except ValueError:
-                return None  # 嵌套 message 被 decode 成 hex 串但 schema 误标 varint——跳过
-        else:
-            v = int(value) if value is not None else 0
-        if t in ZIGZAG_TYPES:
-            return _varint(_zigzag(v))
-        # Google Protobuf 规范：负数 int32/int64 必须符号扩展为 64 位 10 字节 varint
-        # 若编为 5 字节 0xFFFFFFFF0F，ToLua / C++ Protobuf 会将其解析为 4294967295 并触发 Value out of range
-        if v < 0:
-            v &= 0xFFFFFFFFFFFFFFFF
-        elif t in ("uint32", "int32", "enum"):
-            v &= 0xFFFFFFFF
-        elif t in ("uint64", "int64", "sint64"):
-            v &= 0xFFFFFFFFFFFFFFFF
-        return _varint(v)
     if t == "string":
         return _encode_len(str(value).encode("utf-8"))
     if t == "bytes":
@@ -362,23 +366,59 @@ def _encode_value(fdef, value):
             b = str(value).encode("utf-8")
         return _encode_len(b)
     if t == "message":
-        ref = fdef.get("ref") or fdef.get("message_type")
         if isinstance(value, str):
             # decode 输出的嵌套 message 是 hex 串——直接当已编码 bytes（roundtrip 无损）
             try:
                 return _encode_len(bytes.fromhex(value))
             except ValueError:
                 pass
-        sub = encode(ref, value) if ref else b""
+        sub = _encode_message(ref, value) if ref else b""
         return _encode_len(sub)
     # 未知类型 → 尝试 varint（_wt_of 同样返回 WT_VARINT，保持一致）
     return _varint(int(value) if value is not None else 0)
 
 
+_ENCODER_FIELDS = {}
+
+
+def _get_encoder_fields(msg_name, fields):
+    cached = _ENCODER_FIELDS.get(msg_name)
+    if cached is not None and cached[0] is fields:
+        return cached[1], cached[2]
+
+    # 兼容字段号为字符串的 schema。标签、字段类型和别名在每份 schema 上只解析一次。
+    by_number = {}
+    for field_num in fields:
+        num = int(field_num)
+        field = fields.get(str(num)) or fields.get(num)
+        if field is not None:
+            field_type = field.get("type", "")
+            by_number[num] = (
+                _tag(num, _wt_of(field_type)),
+                field_type,
+                field.get("label") == "repeated",
+                field.get("ref") or field.get("message_type"),
+            )
+    explicit_names = {field.get("name"): int(num) for num, field in fields.items()}
+    by_name = explicit_names.copy()
+    for name, aliases in _KEY_ALIASES.items():
+        if name not in explicit_names:
+            for alias in aliases:
+                if alias in explicit_names:
+                    by_name[name] = explicit_names[alias]
+                    break
+    _ENCODER_FIELDS[msg_name] = (fields, by_name, by_number)
+    return by_name, by_number
+
+
 def encode(msg_name, obj):
     """按消息 schema 编码 dict → payload bytes。obj 键支持字段名或数字编号。"""
     _ensure_schema()
-    fields = ds.SCHEMA.get(msg_name, {})
+    return _encode_message(msg_name, obj)
+
+
+def _encode_message(msg_name, obj):
+    fields = ds.SCHEMA.get(msg_name)
     if not fields:
         # 无 schema：对象本身就是 bytes/hex
         if isinstance(obj, (bytes, bytearray)):
@@ -389,63 +429,55 @@ def encode(msg_name, obj):
             except ValueError:
                 return obj.encode("utf-8")
         return b""
-    # 建 name→num 映射
-    name2num = {f.get("name"): num for num, f in fields.items()}
-    out = b""
-    for key, value in obj.items() if isinstance(obj, dict) else []:
-        num = key if isinstance(key, int) else name2num.get(key)
-        if num is None and isinstance(key, str):
-            # 别名回退（item_id→id / item_num→num / count→num ...）
-            for alias in _KEY_ALIASES.get(key, ()):
-                if alias in name2num:
-                    num = name2num[alias]
-                    break
+    if not isinstance(obj, dict):
+        return b""
+    by_name, by_number = _get_encoder_fields(msg_name, fields)
+    out = bytearray()
+    extend = out.extend
+    for key, value in obj.items():
+        num = key if isinstance(key, int) else by_name.get(key)
         if num is None and isinstance(key, str) and key.startswith("f") and key[1:].isdigit():
             num = int(key[1:])  # schema 外字段（decode 兜底名 f<num>）
         if num is None:
             _warn_drop(msg_name, key)   # 不再静默丢弃：留下可查的告警
             continue
-        num = int(num)
-        fdef = fields.get(str(num)) or fields.get(num)
-        if fdef is None:
+        field = by_number.get(num)
+        if field is None:
             # schema 外字段：按值类型推断 wire type
-            if isinstance(value, bool):
-                out += _tag(num, WT_VARINT) + _varint(int(value))
-            elif isinstance(value, int):
-                out += _tag(num, WT_VARINT) + _varint(value)
+            if isinstance(value, int):
+                extend(_tag(int(num), WT_VARINT))
+                extend(_varint(value))
             elif isinstance(value, str):
-                out += _tag(num, WT_LEN) + _encode_len(value.encode("utf-8"))
+                extend(_tag(int(num), WT_LEN))
+                extend(_encode_len(value.encode("utf-8")))
             continue
-        label = fdef.get("label", "")
-        if label == "repeated":
+        tag, field_type, repeated, ref = field
+        if repeated:
             if isinstance(value, (list, tuple)):
                 for item in value:
-                    ev = _encode_value(fdef, item)
-                    if ev is not None:
-                        out += _tag(num, _wt_of(fdef)) + ev
-            elif value is not None and not isinstance(value, (list, tuple)):
-                ev = _encode_value(fdef, value)
-                if ev is not None:
-                    out += _tag(num, _wt_of(fdef)) + ev
-        else:
-            ev = _encode_value(fdef, value)
-            if ev is not None:
-                out += _tag(num, _wt_of(fdef)) + ev
-    return out
+                    encoded = _encode_value(field_type, ref, item)
+                    if encoded is not None:
+                        extend(tag)
+                        extend(encoded)
+                continue
+            if value is None:
+                continue
+        encoded = _encode_value(field_type, ref, value)
+        if encoded is not None:
+            extend(tag)
+            extend(encoded)
+    return bytes(out)
 
 
-def _wt_of(fdef):
+def _wt_of(t):
     """字段的 wire type。必须与 _encode_value 的产出严格对应。"""
-    t = fdef.get("type", "")
     if t in FIXED64_TYPES:
         return WT_64BIT
     if t in FIXED32_TYPES:
         return WT_32BIT
-    if t in VARINT_TYPES:
-        return WT_VARINT
     if t in LEN_TYPES or t == "message":
         return WT_LEN
-    return WT_VARINT   # 未知类型：与 _encode_value 的 varint 兜底保持一致
+    return WT_VARINT
 
 
 def decode(payload, msg_name):

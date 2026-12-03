@@ -13,6 +13,8 @@ import os
 import re
 import threading
 
+import ai_event_memory
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_FRAGMENTS_PATH = os.path.join(BASE_DIR, "data", "ai_prompt_fragments.json")
@@ -110,6 +112,12 @@ class AIContextBuilder:
         if isinstance(header, str) and header.strip():
             lines.append(header.strip())
 
+        role_name = json.dumps(_safe_display_text(character.get("char_name"), "修正者"), ensure_ascii=False)
+        faction = _safe_display_text(character.get("ip_location"), "")
+        affiliation = f"，所属 {json.dumps(faction, ensure_ascii=False)}" if faction else ""
+        lines.append(f"当前发言者（你）是《深空之眼》修正者 {role_name}{affiliation}。"
+                     "管理员是与你对话的玩家，管理员昵称用于称呼对方。")
+
         user_row = self._query_one(db, "SELECT nick FROM users WHERE uid=?", (int(uid),))
         nickname = _safe_display_text(user_row.get("nick"), "管理员")
         player_template = fragments.get("player")
@@ -162,6 +170,11 @@ class AIContextBuilder:
             if isinstance(birthday_fragment, str) and birthday_fragment.strip():
                 lines.append(birthday_fragment.strip())
                 applied.append("birthday")
+
+        event_details = ai_event_memory.prompt_fragment(db, uid)
+        if event_details:
+            lines.append(event_details)
+            applied.append("game_events")
 
         return {
             "text": "\n".join(lines).strip(),
