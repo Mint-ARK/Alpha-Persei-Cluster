@@ -28,17 +28,17 @@ Termux 不保证可用，仍在测试中，所以谨慎操作。
 
 ## 先检查，再配置
 
-使用mkdir命令创建一个新的文件夹，使用cd命令进入后通过curl命令拉取包：
+创建并进入部署目录后，可通过 `curl` 下载 Linux 核心包。下例使用已发布的 v5.0.6，新版变更见 [v5.0.7-rc1 更新说明](../README_CHANGELOG.md#v507-rc1)。
 
 ```sh
 curl -fL --retry 3 \
-> -o AetherGazer_Server_v5.0.5_Linux_Core.zip \
-> https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.5/AetherGazer_Server_v5.0.5_Linux_Core.zip
+  -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
+  https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
 ```
 使用unzip工具解压包：
 
 ```sh
-unzip AetherGazer_Server_v5.0.5_Linux_Core.zip
+unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
 ```
 
 使用sh命令运行向导：

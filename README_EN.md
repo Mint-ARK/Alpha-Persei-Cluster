@@ -23,19 +23,19 @@
 > 📖 **Developer's Note / Behind the Scenes**:  
 > Want to know the journey, motivations, and musings behind this project? Welcome to read the blog post: [About LocalServer - MoriaRuRuka (Chinese)](https://moriaruruka.com/2026/09/24/411/).
 
-## 📦 Current Release & Changelog
+## 📦 Releases & Changelog
 
-* **Current Release**: `v5.0.5` (2026-11-18) — Visit the [**GitHub Releases Page**](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) to download the latest portable archive, installer, Linux core package, and `SHA256SUMS` checksums
+* **Current release candidate** is [`v5.0.7-rc1`](./README_CHANGELOG_EN.md#v507-rc1) (December 3, 2026). Published packages and checksums are available on [GitHub Releases](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases).
 * **Recommended Downloads**: For Windows, download the portable archive (`AetherGazer_Server_v5.x.x_Portable.zip`) from the [Releases Page](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) and launch via `LocalServer.exe` / `启动离线单机服务(GUI界面).bat` or `启动离线单机服务(控制台).bat`; for Linux, download `AetherGazer_Server_v5.x.x_Linux_Core.zip` from the same page and run `sh server.sh setup`.
-* **Changelog**: Detailed release notes have been moved to 👉 [**Detailed Changelog (`README_CHANGELOG_EN.md`)**](./README_CHANGELOG_EN.md) | [Concise Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
+* **Changelog**: Detailed release notes have been moved to 👉 [**Detailed Changelog**](./README_CHANGELOG_EN.md#v507-rc1) | [Concise Changelog](./CHANGELOG.md#v507-rc1)
 
 ### Platform and Resource Support Matrix
 
 | Platform | Supported Builds | Notes |
 | --- | --- | --- |
-| **PC** | **All three: 229 / 311 / 321** | Resource manifests are configured and verified for all three client builds. |
-| **iOS** | **229 / 321; 311 is invalid** | **Build 229 supports the in-app purchase simulation**. iOS 311 resource manifests were omitted during initial capture and are currently unavailable. |
-| **Android & Other Platforms** | **Manual configuration required** | Due to limited test devices, internal asset manifests require manual configuration and importing by users. |
+| **PC** | **229 / 311 / 321 / 334** | v5.0.7-rc1 defaults to Build 334. |
+| **iOS** | **229 / 321 / 334** | Defaults to 321. Build 229 supports in-app purchase simulation. A 311 manifest is unavailable. |
+| **Android** | **321 / 334** | Defaults to 321. Choose Build 334 on the Resources page. |
 
 ---
 
@@ -188,12 +188,12 @@ This project is an experimental local simulation environment for offline study a
      # 1. Create and enter deployment directory
      mkdir -p aethergazer && cd aethergazer
 
-     # 2. Download the Linux Core archive (check the Releases page for the latest version)
-     curl -fL --retry 3 -o AetherGazer_Server_v5.0.5_Linux_Core.zip \
-       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.5/AetherGazer_Server_v5.0.5_Linux_Core.zip
+     # 2. Download a published Linux Core archive (v5.0.6 in this example)
+     curl -fL --retry 3 -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
+       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
 
      # 3. Extract release package
-     unzip AetherGazer_Server_v5.0.5_Linux_Core.zip
+     unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
 
      # 4. Run interactive setup wizard
      sh server.sh setup
@@ -361,12 +361,12 @@ This project is an experimental local simulation environment for offline study a
      # 1. Create directory
      mkdir -p aethergazer && cd aethergazer
 
-     # 2. Download release package (check the Releases page for the latest version)
-     curl -fL --retry 3 -o AetherGazer_Server_v5.0.5_Linux_Core.zip \
-       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.5/AetherGazer_Server_v5.0.5_Linux_Core.zip
+     # 2. Download a published Linux Core archive (v5.0.6 in this example)
+     curl -fL --retry 3 -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
+       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
 
      # 3. Extract
-     unzip AetherGazer_Server_v5.0.5_Linux_Core.zip
+     unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
 
      # 4. Launch setup wizard
      sh server.sh setup

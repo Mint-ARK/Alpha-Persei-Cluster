@@ -23,19 +23,19 @@
 > 📖 **项目杂谈 / 开发者手记**：  
 > 想了解本项目立项背后的心路历程、开发故事与作者的碎碎念？欢迎阅读博文：[《关于LocalServer》- MoriaRuRuka](https://moriaruruka.com/2026/09/24/411/)。
 
-## 📦 当前发行版与更新日志
+## 📦 版本与更新日志
 
-* **当前发行版**：`v5.0.5`（2026-11-18）— 请前往 [**GitHub Releases 发行页**](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) 获取最新安装包、便携压缩包与校验文件（`SHA256SUMS`）
+* **当前候选版本**为 [`v5.0.7-rc1`](./README_CHANGELOG.md#v507-rc1)（2026-12-03）。已发布的安装包、便携包、Linux 核心包及校验文件见 [GitHub Releases](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases)。
 * **推荐下载**：Windows 优先在 [Releases 发行页](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) 下载免安装便携压缩包（`AetherGazer_Server_v5.x.x_Portable.zip`，解压后运行 `LocalServer.exe` / `启动离线单机服务(GUI界面).bat` 或 `启动离线单机服务(控制台).bat`）；Linux 请在同页下载核心包（`AetherGazer_Server_v5.x.x_Linux_Core.zip`）并运行 `sh server.sh setup` 完成配置。
-* **更新日志**：详细更新内容已拆分至专用文档 👉 [**完整更新日志 (`README_CHANGELOG.md`)**](./README_CHANGELOG.md) ｜ [精简变更摘要 (`CHANGELOG.md`)](./CHANGELOG.md)
+* **更新日志**：详细更新内容已拆分至专用文档 👉 [**完整更新日志**](./README_CHANGELOG.md#v507-rc1) ｜ [精简变更摘要](./CHANGELOG.md#v507-rc1)
 
 ### 平台与资源支持说明
 
 | 平台 | 版本支持 | 说明 |
 | --- | --- | --- |
-| **PC** | **229 / 311 / 321 全部支持** | 三个版本均已配置资源清单。 |
-| **iOS** | **229 / 321；311 无效** | **229 支持内购体验**。开发时遗漏抓取 iOS311 资源包，暂无对应资源清单。 |
-| **Android 及其他未列出平台** | **需自行配置** | 受开发者设备与测试条件限制，未配置对应的内部资产清单文件，需使用者自行配置并导入。 |
+| **PC** | **229 / 311 / 321 / 334** | v5.0.7-rc1 默认使用 Build 334。 |
+| **iOS** | **229 / 321 / 334** | 默认使用 321。229 支持内购体验，311 暂无清单。 |
+| **Android** | **321 / 334** | 默认使用 321，334 可在资源页选择。 |
 
 ---
 
@@ -187,12 +187,12 @@
      # 1. 创建并进入专属部署目录
      mkdir -p aethergazer && cd aethergazer
 
-     # 2. 使用 curl 命令拉取 Linux 核心包（请以 Releases 发行页最新版本为准）
-     curl -fL --retry 3 -o AetherGazer_Server_v5.0.5_Linux_Core.zip \
-       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.5/AetherGazer_Server_v5.0.5_Linux_Core.zip
+     # 2. 下载已发布的 Linux 核心包（以 v5.0.6 为例）
+     curl -fL --retry 3 -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
+       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
 
      # 3. 解压发布包
-     unzip AetherGazer_Server_v5.0.5_Linux_Core.zip
+     unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
 
      # 4. 运行安装配置向导
      sh server.sh setup
@@ -360,12 +360,12 @@
      # 1. 创建并进入专属部署目录
      mkdir -p aethergazer && cd aethergazer
 
-     # 2. 使用 curl 命令拉取 Linux 核心包（请以 Releases 发行页最新版本为准）
-     curl -fL --retry 3 -o AetherGazer_Server_v5.0.5_Linux_Core.zip \
-       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.5/AetherGazer_Server_v5.0.5_Linux_Core.zip
+     # 2. 下载已发布的 Linux 核心包（以 v5.0.6 为例）
+     curl -fL --retry 3 -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
+       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
 
      # 3. 解压发布包
-     unzip AetherGazer_Server_v5.0.5_Linux_Core.zip
+     unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
 
      # 4. 运行安装配置向导
      sh server.sh setup
