@@ -25,15 +25,15 @@
 
 ## 📦 版本与更新日志
 
-* **当前候选版本**为 [`v5.0.7-rc1`](./README_CHANGELOG.md#v507-rc1)（2026-12-03）。已发布的安装包、便携包、Linux 核心包及校验文件见 [GitHub Releases](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases)。
-* **推荐下载**：Windows 优先在 [Releases 发行页](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) 下载免安装便携压缩包（`AetherGazer_Server_v5.x.x_Portable.zip`，解压后运行 `LocalServer.exe` / `启动离线单机服务(GUI界面).bat` 或 `启动离线单机服务(控制台).bat`）；Linux 请在同页下载核心包（`AetherGazer_Server_v5.x.x_Linux_Core.zip`）并运行 `sh server.sh setup` 完成配置。
-* **更新日志**：详细更新内容已拆分至专用文档 👉 [**完整更新日志**](./README_CHANGELOG.md#v507-rc1) ｜ [精简变更摘要](./CHANGELOG.md#v507-rc1)
+* **当前候选版本**为 [`v5.0.7-rc2`](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/tag/v5.0.7-rc2)（2026-12-04）。发行页提供安装包、便携包、Linux 核心包、Windows 源码包及 SHA-256 校验文件。
+* Windows 推荐使用 [免安装便携包](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Portable.zip)，解压后运行 `LocalServer.exe`、`启动离线单机服务(GUI界面).bat` 或 `启动离线单机服务(控制台).bat`。Linux 使用 [核心包](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip)，解压后运行 `sh server.sh setup` 完成配置。
+* **更新日志**：详细更新内容已拆分至专用文档 👉 [**完整更新日志**](./README_CHANGELOG.md#v507-rc2) ｜ [精简变更摘要](./CHANGELOG.md#v507-rc2)
 
 ### 平台与资源支持说明
 
 | 平台 | 版本支持 | 说明 |
 | --- | --- | --- |
-| **PC** | **229 / 311 / 321 / 334** | v5.0.7-rc1 默认使用 Build 334。 |
+| **PC** | **229 / 311 / 321 / 334** | v5.0.7-rc2 默认使用 Build 334。 |
 | **iOS** | **229 / 321 / 334** | 默认使用 321。229 支持内购体验，311 暂无清单。 |
 | **Android** | **321 / 334** | 默认使用 321，334 可在资源页选择。 |
 
@@ -131,7 +131,7 @@
 ### 3.2 Windows 部署与运行 (GUI / 纯 CMD)
 
 1. **便携版 GUI 启动（推荐）**：
-   前往 [GitHub Releases 发行页](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) 下载最新便携压缩包（`AetherGazer_Server_v5.x.x_Portable.zip`），解压后双击 `LocalServer.exe`（或运行 `启动离线单机服务(GUI界面).bat`）。
+   下载 [v5.0.7-rc2 便携压缩包](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Portable.zip)，解压后双击 `LocalServer.exe`（或运行 `启动离线单机服务(GUI界面).bat`）。
    > **注意**：启动内核可能需要等待几秒钟，初次启动时 Python 会向 Windows 请求网络访问权限，请点击“允许访问”。
 
 2. **安装本地根证书**：
@@ -187,19 +187,19 @@
      # 1. 创建并进入专属部署目录
      mkdir -p aethergazer && cd aethergazer
 
-     # 2. 下载已发布的 Linux 核心包（以 v5.0.6 为例）
-     curl -fL --retry 3 -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
-       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
+     # 2. 下载 v5.0.7-rc2 Linux 核心包
+     curl -fL --retry 3 -o AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip \
+       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip
 
      # 3. 解压发布包
-     unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
+     unzip AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip
 
      # 4. 运行安装配置向导
      sh server.sh setup
      ```
 
 2. **跨平台传输备选方案（若云服务器访问 GitHub 受限）**：
-   * 在 Windows 电脑上前往 [GitHub Releases 发行页](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) 下载最新的 `Linux_Core.zip` 核心包；
+   * 在 Windows 电脑上下载 [v5.0.7-rc2 Linux 核心包](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip)；
    * 使用 SCP 命令将压缩包推送至 Linux 服务器：
      ```bash
      scp file_path user@ip:server_path
@@ -360,12 +360,12 @@
      # 1. 创建并进入专属部署目录
      mkdir -p aethergazer && cd aethergazer
 
-     # 2. 下载已发布的 Linux 核心包（以 v5.0.6 为例）
-     curl -fL --retry 3 -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
-       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
+     # 2. 下载 v5.0.7-rc2 Linux 核心包
+     curl -fL --retry 3 -o AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip \
+       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip
 
      # 3. 解压发布包
-     unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
+     unzip AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip
 
      # 4. 运行安装配置向导
      sh server.sh setup

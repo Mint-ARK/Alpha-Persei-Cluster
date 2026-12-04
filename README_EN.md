@@ -25,15 +25,15 @@
 
 ## 📦 Releases & Changelog
 
-* **Current release candidate** is [`v5.0.7-rc1`](./README_CHANGELOG_EN.md#v507-rc1) (December 3, 2026). Published packages and checksums are available on [GitHub Releases](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases).
-* **Recommended Downloads**: For Windows, download the portable archive (`AetherGazer_Server_v5.x.x_Portable.zip`) from the [Releases Page](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) and launch via `LocalServer.exe` / `启动离线单机服务(GUI界面).bat` or `启动离线单机服务(控制台).bat`; for Linux, download `AetherGazer_Server_v5.x.x_Linux_Core.zip` from the same page and run `sh server.sh setup`.
-* **Changelog**: Detailed release notes have been moved to 👉 [**Detailed Changelog**](./README_CHANGELOG_EN.md#v507-rc1) | [Concise Changelog](./CHANGELOG.md#v507-rc1)
+* **Current release candidate** is [`v5.0.7-rc2`](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/tag/v5.0.7-rc2) (December 4, 2026). The release page includes the packages and SHA-256 checksums.
+* On Windows, use the [portable archive](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Portable.zip) and run `LocalServer.exe`, `启动离线单机服务(GUI界面).bat`, or `启动离线单机服务(控制台).bat`. On Linux, use the [core archive](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip) and run `sh server.sh setup`.
+* **Changelog**: Detailed release notes have been moved to 👉 [**Detailed Changelog**](./README_CHANGELOG_EN.md#v507-rc2) | [Concise Changelog](./CHANGELOG.md#v507-rc2)
 
 ### Platform and Resource Support Matrix
 
 | Platform | Supported Builds | Notes |
 | --- | --- | --- |
-| **PC** | **229 / 311 / 321 / 334** | v5.0.7-rc1 defaults to Build 334. |
+| **PC** | **229 / 311 / 321 / 334** | v5.0.7-rc2 defaults to Build 334. |
 | **iOS** | **229 / 321 / 334** | Defaults to 321. Build 229 supports in-app purchase simulation. A 311 manifest is unavailable. |
 | **Android** | **321 / 334** | Defaults to 321. Choose Build 334 on the Resources page. |
 
@@ -132,7 +132,7 @@ This project is an experimental local simulation environment for offline study a
 ### 3.2 Windows Deployment & Running (GUI / CLI)
 
 1. **Portable GUI Mode (Recommended)**:
-   Download the latest portable archive (`AetherGazer_Server_v5.x.x_Portable.zip`) from the [GitHub Releases Page](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases), extract it, and double-click `LocalServer.exe` (or run `启动离线单机服务(GUI界面).bat`).
+   Download the [v5.0.7-rc2 portable archive](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Portable.zip), extract it, and double-click `LocalServer.exe` (or run `启动离线单机服务(GUI界面).bat`).
    > **Note**: Initial server startup may take a few seconds. On first run, Windows Firewall will request network access permissions for Python; please click **"Allow access"**.
 
 2. **Install Local Root Certificate**:
@@ -188,19 +188,19 @@ This project is an experimental local simulation environment for offline study a
      # 1. Create and enter deployment directory
      mkdir -p aethergazer && cd aethergazer
 
-     # 2. Download a published Linux Core archive (v5.0.6 in this example)
-     curl -fL --retry 3 -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
-       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
+     # 2. Download the v5.0.7-rc2 Linux core
+     curl -fL --retry 3 -o AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip \
+       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip
 
      # 3. Extract release package
-     unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
+     unzip AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip
 
      # 4. Run interactive setup wizard
      sh server.sh setup
      ```
 
 2. **Cross-Platform Transfer Alternative (If GitHub access is constrained)**:
-   * Download the latest `Linux_Core.zip` archive from the [GitHub Releases Page](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) on a Windows computer.
+   * Download the [v5.0.7-rc2 Linux core archive](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip) on a Windows computer.
    * Transfer via SCP:
      ```bash
      scp file_path user@ip:server_path
@@ -361,12 +361,12 @@ This project is an experimental local simulation environment for offline study a
      # 1. Create directory
      mkdir -p aethergazer && cd aethergazer
 
-     # 2. Download a published Linux Core archive (v5.0.6 in this example)
-     curl -fL --retry 3 -o AetherGazer_Server_v5.0.6_Linux_Core.zip \
-       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.6/AetherGazer_Server_v5.0.6_Linux_Core.zip
+     # 2. Download the v5.0.7-rc2 Linux core
+     curl -fL --retry 3 -o AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip \
+       https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases/download/v5.0.7-rc2/AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip
 
      # 3. Extract
-     unzip AetherGazer_Server_v5.0.6_Linux_Core.zip
+     unzip AetherGazer_Server_v5.0.7-rc2_Linux_Core.zip
 
      # 4. Launch setup wizard
      sh server.sh setup

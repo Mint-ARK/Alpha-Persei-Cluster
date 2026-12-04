@@ -6,6 +6,16 @@
 
 ---
 
+## v5.0.7-rc2
+
+December 4, 2026 · [Detailed Chinese release notes](./README_CHANGELOG.md#v507-rc2)
+
+- Added login timing for each stage and the eight slowest frames.
+- Preloads shared configuration and pre-encodes hero lists per save and shop configuration per native resource build. Login checks that cached inputs still match.
+- In a PC Build 332 test using the same save, server preparation for 197 login frames dropped from **1,084 ms to 568 ms**.
+
+---
+
 ## v5.0.7-rc1
 
 December 3, 2026 · [Chinese release notes](./README_CHANGELOG.md#v507-rc1)

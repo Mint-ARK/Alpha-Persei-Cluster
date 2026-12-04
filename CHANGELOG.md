@@ -1,5 +1,12 @@
 # 更新记录 / Changelog
 
+## v5.0.7-rc2
+
+2026-12-04 · [完整更新说明](./README_CHANGELOG.md#v507-rc2) · [English notes](./README_CHANGELOG_EN.md#v507-rc2)
+
+- 新增登录性能监视，预加载静态配置，并预编码角色列表与商店配置。
+- PC Build 332 同档实测，服务端组帧耗时从约 **1,084 ms 降至 568 ms**。
+
 ## v5.0.7-rc1
 
 2026-12-03 · [完整更新说明](./README_CHANGELOG.md#v507-rc1)
