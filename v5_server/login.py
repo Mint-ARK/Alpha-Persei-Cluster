@@ -40,6 +40,60 @@ class LoginPlan(NamedTuple):
     generation_timings: dict[int, tuple[int, int]]
 
 
+class _LoginPerformance:
+    """Collect timings for one login without logging inside the frame loop."""
+
+    def __init__(self):
+        self.started_ns = self._phase_started_ns = time.perf_counter_ns()
+        self.version = None
+        self.phases = {}
+        self.details = {}
+        self.commands = {28001: (0, 0), 16015: (0, 0)}
+
+    def phase(self, name):
+        now = time.perf_counter_ns()
+        self.phases[name] = now - self._phase_started_ns
+        self._phase_started_ns = now
+
+    @staticmethod
+    def _measure(timings, key, operation, /, *args, **kwargs):
+        started = time.perf_counter_ns()
+        try:
+            return operation(*args, **kwargs)
+        finally:
+            elapsed = time.perf_counter_ns() - started
+            count, total = timings.get(key, (0, 0))
+            timings[key] = (count + 1, total + elapsed)
+
+    def measure(self, name, operation, /, *args, **kwargs):
+        return self._measure(self.details, name, operation, *args, **kwargs)
+
+    def generate(self, generator, cmd, /, **kwargs):
+        return self._measure(self.commands, cmd, generator.gen_payload, cmd, **kwargs)
+
+    def report(self, log, uid, status, prepared_ns, *, received_ns=None,
+               heartbeat_ns=None, sent=0, planned=0, sent_bytes=0, send_ns=None):
+        def ms(ns):
+            return "-" if ns is None else f"{ns / 1_000_000:.2f}"
+
+        def top(timings, limit, label=str):
+            ranked = sorted(timings.items(), key=lambda item: item[1][1], reverse=True)
+            return ",".join(f"{label(key)}={ms(total)}({count}次)"
+                            for key, (count, total) in ranked[:limit] if count) or "-"
+
+        preparation_ns = prepared_ns - self.started_ns
+        phases = [f"{name}={ms(duration)}" for name, duration in self.phases.items()]
+        phases.append(f"未分段={ms(preparation_ns - sum(self.phases.values()))}")
+        ingress_ns = None if received_ns is None else self.started_ns - received_ns
+        log(
+            f"[login] 登录性能(ms) uid={uid} Build={self.version or '-'} 状态={status} "
+            f"收包到组帧={ms(ingress_ns)} 收包心跳={ms(heartbeat_ns)} "
+            f"准备={ms(preparation_ns)} 发送={ms(send_ns)} 帧={sent}/{planned} 字节={sent_bytes} "
+            f"阶段=[{','.join(phases)}] 明细=[{top(self.details, 6)}] "
+            f"动态生成合计={ms(sum(total for _, total in self.commands.values()))} "
+            f"最慢动态帧=[{top(self.commands, 8, lambda cmd: f'sc_{cmd}')}]")
+
+
 def load_login_push(db):
     """按 seq 读取到首个 sc_10201，包含完成帧。"""
     rows = db.query("""SELECT seq, cmd, header, payload, dynamic, payload_json
@@ -252,34 +306,36 @@ def reconcile_oath_rights_before_login(db, uid, log):
         return False
 
 
-def settle_login_state(db, uid, login_policy, log, *, now_ts=None):
+def settle_login_state(db, uid, login_policy, log, *, now_ts=None, performance=None):
     """Refresh the account state read by the login snapshots."""
+    measure = (performance or _LoginPerformance()).measure
     try:
         from birthday_service import ensure_official_mail
         if now_ts is None:
-            delivered = ensure_official_mail(db, uid)
+            delivered = measure("生日邮件", ensure_official_mail, db, uid)
         else:
             from datetime import date
-            delivered = ensure_official_mail(db, uid, today=date.fromtimestamp(now_ts))
+            delivered = measure("生日邮件", ensure_official_mail, db, uid,
+                                today=date.fromtimestamp(now_ts))
         if delivered:
             log('[birthday] 官方生日邮件已投递', 'INFO')
     except Exception as exc:
         log(f'[birthday] 官方生日邮件未完成，下次登录再检查: {exc}', 'WARN')
     try:
         from support_cosmetic_service import ensure_support_cosmetic_mails
-        extra_mail_ids = ensure_support_cosmetic_mails(db, uid)
+        extra_mail_ids = measure("装饰补给", ensure_support_cosmetic_mails, db, uid)
         if extra_mail_ids:
             log(f'[support] 装饰补给邮件已补齐: {len(extra_mail_ids)}封', 'INFO')
     except Exception as exc:
         log(f'[support] 装饰补给暂未完成，下次登录重试: {exc}', 'WARN')
     from paid_entitlement_service import settle as settle_paid_rights
     if now_ts is None:
-        settle_paid_rights(db, uid, notify=False)
+        measure("付费权益", settle_paid_rights, db, uid, notify=False)
     else:
-        settle_paid_rights(db, uid, now_ts=now_ts, notify=False)
+        measure("付费权益", settle_paid_rights, db, uid, now_ts=now_ts, notify=False)
     if login_policy.allows(28801):
         from quanzhou_collection import restore_for_login as restore_quanzhou
-        restore_quanzhou(db, uid)
+        measure("泉州任务恢复", restore_quanzhou, db, uid)
 
     if uid and db is not None:
         try:
@@ -287,16 +343,16 @@ def settle_login_state(db, uid, login_policy, log, *, now_ts=None):
             from types import SimpleNamespace
             ctx = SimpleNamespace(db=db, log=log, is_login_settlement=True)
             if now_ts is None:
-                lazy_timer.pulse(ctx, uid, force=True)
+                measure("登录定时器", lazy_timer.pulse, ctx, uid, force=True)
             else:
-                lazy_timer.pulse(ctx, uid, now_ts=now_ts, force=True)
+                measure("登录定时器", lazy_timer.pulse, ctx, uid, now_ts=now_ts, force=True)
         except Exception as exc:
             log(f"[login] 登录前置 lazy_timer 脉冲异常: {exc}", "WARN")
         from lazy_timer import get_daily_5am_ts
         from regression_service import credit_sign_day
         current = int(time.time() if now_ts is None else now_ts)
-        credit_sign_day(db, uid, current, get_daily_5am_ts(current))
-    return reconcile_oath_rights_before_login(db, uid, log)
+        measure("回归签到", credit_sign_day, db, uid, current, get_daily_5am_ts(current))
+    return measure("誓约权益", reconcile_oath_rights_before_login, db, uid, log)
 
 
 def prepare_skin_draw_login(db, uid, version):
@@ -478,10 +534,14 @@ def empty_recorded_initializer(cmd, payload_json, blob):
     return isinstance(data, dict) and data.keys() <= {field} and data.get(field, []) == []
 
 
-def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
+def build_login_plan(db, uid, generator, *, log=None, prewarm=None, performance=None):
     """Settle the account and assemble the ordered wire frames without a socket."""
     log = log or (lambda *a, **k: None)
+    performance = performance or _LoginPerformance()
+    measure = performance.measure
+    prewarmed_hero = getattr(prewarm, "hero_payload", None)
     frames = load_login_push(db)
+    performance.phase("登录模板")
     if not frames or frames[-1][1] != 10201:
         log("[login] login_push 缺少 sc_10201，无法发送完整登录流", "WARN")
         return LoginPlan((), 0, {})
@@ -530,6 +590,7 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
     # 一次登录洪流固定一个资源版本，避免发送途中混发 229/311 活动 ID。
     import res_version_manager as _rvm
     login_res_version = _rvm.get_current_version()
+    performance.version = login_res_version
     # 311_CORE_VERIFICATION_GUARD:
     # Theme 44+ (Build 311, 321, 322...) 的活动根 111 只开放 template=433 (Mode 4)。旧登录表仍含 sc_89013
     # (Mode 1)；若让它回退到库内 blob，311+ 会在 CoreVerificationChallengeData.InitTaskInfo
@@ -539,9 +600,10 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
     if getattr(login_policy, 'mode', None) == 'unlocked':
         suppressed_cmds.add(83401)
     dyn_hit = 0
-    generation_timings = {28001: (0, 0), 16015: (0, 0)}
+    performance.phase("登录策略")
 
-    oath_rights_profile = settle_login_state(db, uid, login_policy, log)
+    oath_rights_profile = settle_login_state(db, uid, login_policy, log, performance=performance)
+    performance.phase("账号结算")
     if login_policy.allows(25009):
         place_resource_progress_frames(frames, db, uid)
     if login_policy.allows(42001) and 42001 not in suppressed_cmds:
@@ -553,7 +615,8 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
     # Rebind recorded skin activities and slot newly available activities by domain.
     from skin_draw_service import DRAW_STATE_COMMANDS
     if any(login_policy.allows(cmd) for cmd in DRAW_STATE_COMMANDS):
-        skin_frames, skin_draw_profile = prepare_skin_draw_login(db, uid, login_res_version)
+        skin_frames, skin_draw_profile = measure("装束抽取初始化", prepare_skin_draw_login,
+                                                 db, uid, login_res_version)
         skin_frames = [row for row in skin_frames if login_policy.allows(row[1])]
     else:
         # Skip before pool initialization as well as before transmission.
@@ -574,18 +637,20 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
     dynamic_profile = oath_rights_profile or skin_draw_profile
     if dynamic_profile and 32009 not in present_cmds:
         place_login_snapshot(frames, 32009)
+    performance.phase("资源与装束")
 
     # Replace captured PVE snapshots as one coherent account-owned sequence.
     # Replay actions are request-only: 89113 would launch battle during login.
     from autochess_login import prepare_login_frames as prepare_autochess_login
-    frames, _ = prepare_autochess_login(
-        frames, db, uid, generator, login_policy, log)
+    frames, _ = measure("自走棋初始化", prepare_autochess_login,
+                        frames, db, uid, generator, login_policy, log)
     from rogueteam_login import prepare_login_frames as prepare_rogueteam_login
-    frames, _ = prepare_rogueteam_login(frames, db, uid, generator, login_policy)
+    frames, _ = measure("虚构推演初始化", prepare_rogueteam_login,
+                        frames, db, uid, generator, login_policy)
     from polyhedron_login import build_activity_payload, prepare_login_frames as prepare_polyhedron_login
     special_now = int(time.time())
-    frames = place_regression_frames(
-        frames, db, uid, special_now,
+    frames = measure(
+        "回归活动初始化", place_regression_frames, frames, db, uid, special_now,
         lambda cmd: login_policy.allows(cmd) and cmd not in suppressed_cmds and not blocks_command(cmd),
     )
     if generator is not None and 11015 not in suppressed_cmds:
@@ -593,8 +658,9 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
         sign_end = seven_day_sign_end_ts(db, uid, int(login_ver_cfg["sign_activity_id"]), login_res_version)
         if sign_end is not None and sign_end <= special_now:
             frames = [row for row in frames if row[1] != 11015]
-    frames, polyhedron_payloads = prepare_polyhedron_login(
-        frames, db, uid, generator, login_policy, res_version=login_res_version, now_ts=special_now)
+    frames, polyhedron_payloads = measure(
+        "多维变量初始化", prepare_polyhedron_login, frames, db, uid, generator, login_policy,
+        res_version=login_res_version, now_ts=special_now)
 
     from core_special_challenge import COMMANDS as special_modes, active_groups
     special_commands = frozenset(special_modes.values())
@@ -603,17 +669,18 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
         for group in active_groups(login_res_version, special_now):
             cmd = special_modes[group.mode]
             if login_policy.allows(cmd) and cmd not in suppressed_cmds:
-                payload = generator.gen_payload(cmd, uid=uid, db=db, res_version=login_res_version,
-                                                special_now=special_now)
+                payload = performance.generate(generator, cmd, uid=uid, db=db,
+                                               res_version=login_res_version, special_now=special_now)
                 if not payload:
                     raise RuntimeError(f"特殊挑战状态 sc_{cmd} 生成失败")
                 special_rows.append(LoginSnapshot.generated(cmd, payload))
     frames = replace_login_group(frames, special_commands, 89013, special_rows, after=11001)
     if generator is not None:
-        frames = materialize_matrix_login(
-            frames, db, uid, generator,
+        frames = measure(
+            "矩阵初始化", materialize_matrix_login, frames, db, uid, generator,
             lambda cmd: login_policy.allows(cmd) and cmd not in suppressed_cmds and not blocks_command(cmd),
             version=login_res_version, now_ts=special_now)
+    performance.phase("玩法初始化")
 
     try:
         from codec import encode as _codec_encode
@@ -628,7 +695,7 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
 
     if login_policy.allows(73007) and 73007 not in suppressed_cmds:
         try:
-            story_payload = build_trust_login_payload(db, uid, 73007, _codec_encode)
+            story_payload = measure("羁绊快照", build_trust_login_payload, db, uid, 73007, _codec_encode)
         except Exception as exc:
             frames = [row for row in frames if row[1] != 73007]
             log(f"[login] 羁绊领奖状态不可用，跳过 sc_73007: {exc}", "WARN")
@@ -639,7 +706,7 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
         if not login_policy.allows(cmd) or cmd in suppressed_cmds:
             continue
         try:
-            payload = build_trust_login_payload(db, uid, cmd, _codec_encode)
+            payload = measure("羁绊快照", build_trust_login_payload, db, uid, cmd, _codec_encode)
         except Exception as exc:
             frames = [row for row in frames if row[1] != cmd]
             log(f"[login] sc_{cmd} 当前好感状态不可用，跳过模板: {exc}", "WARN")
@@ -650,7 +717,9 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
     settings_commands = (cmd for cmd in FRAME_NAMES
                          if cmd not in suppressed_cmds and login_policy.allows(cmd) and not blocks_command(cmd))
     present_settings = {row[1] for row in frames if row[1] in FRAME_NAMES}
-    for cmd, payload in build_payloads(db, settings_commands, present=present_settings, uid=uid).items():
+    settings_payloads = measure("登录设置生成", build_payloads, db, settings_commands,
+                                present=present_settings, uid=uid)
+    for cmd, payload in settings_payloads.items():
         place_login_snapshot(frames, cmd, encoded=payload)
     if (generator is not None and login_policy.allows(85105) and 85105 not in suppressed_cmds
             and not blocks_command(85105)):
@@ -675,6 +744,7 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
         if not isinstance(payload, bytes):
             raise RuntimeError(f'sc_{cmd} 账号登录快照编码失败')
         place_login_snapshot(frames, cmd, before=25009 if cmd == 24019 else None, encoded=payload)
+    performance.phase("设置与账号快照")
 
     from activity_login_metadata import COMMANDS as metadata_commands, snapshots as activity_metadata
     metadata_slots = {cmd: [] for cmd in metadata_commands}
@@ -727,21 +797,16 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
                     if archive_state is None:
                         archive_state = archive_login_state(db, uid)
                     version_args["archive_state"] = archive_state
-                timing = generation_timings.get(cmd)
-                generation_started_ns = time.perf_counter_ns() if timing is not None else None
-                try:
-                    if cmd == 20007 and prewarm is not None:
-                        gen = prewarm.shop_payload(db, login_res_version)
-                        if gen is not None:
-                            log("[login] sc_20007 命中启动预热", "INFO")
-                    if gen is None:
-                        gen = generator.gen_payload(cmd, uid=uid, db=db, **version_args)
-                finally:
-                    if generation_started_ns is not None:
-                        calls, duration_ns = timing
-                        generation_timings[cmd] = (
-                            calls + 1, duration_ns + time.perf_counter_ns() - generation_started_ns,
-                        )
+                if cmd == 20007 and prewarm is not None:
+                    gen = measure("商店预热校验", prewarm.shop_payload, db, login_res_version)
+                    if gen is not None:
+                        log("[login] sc_20007 命中启动预热", "INFO")
+                if cmd == 14009 and prewarmed_hero is not None:
+                    gen = measure("角色预热校验", prewarmed_hero, db, uid)
+                    if gen is not None:
+                        log("[login] sc_14009 命中启动预热", "INFO")
+                if gen is None:
+                    gen = performance.generate(generator, cmd, uid=uid, db=db, **version_args)
             except Exception as e:
                 log(f"[login] sc_{cmd} 业务动态生成异常: {e}", "WARN")
                 if fresh_save or cmd in (23015, 12009, 13009, 14009, 46011, 47001, 47003, 24009, 24029, 24061, 30001, 11001, 18001, 20007, 20009, 52001, 52021, 53001, 19029, 34031, 34023, 34025, 34101, 68181, 12119, 89011, 68171, 24051, 24043, 85035, 49001, 49023, 51001, 83016, 83017, 83020, 83021, 83026, 79601, 28801, 28837, 86035) or (cmd == 32009 and dynamic_profile):
@@ -776,7 +841,7 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
         if cmd == 32009 and dynamic_profile and gen is None:
             raise RuntimeError("sc_32009 装扮状态生成失败")
         if cmd == 63005 and gen is None and generator is not None:
-            gen = generator.gen_payload(cmd, uid=uid, db=db, res_version=login_res_version)
+            gen = performance.generate(generator, cmd, uid=uid, db=db, res_version=login_res_version)
             if not gen:
                 raise RuntimeError("sc_63005 编队状态生成失败")
         if cmd in (11001, 20007, 20009) and gen is None:
@@ -816,7 +881,7 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
         if cmd == 19039 and (gen == b"" or gen is None and not maybe_inflate(blob)[0]):
             continue
         if isinstance(gen, (bytes, bytearray)):
-            frame = pack_login_payload(cmd, gen, header)
+            frame = measure("动态帧封包", pack_login_payload, cmd, gen, header)
             dyn_hit += 1
         else:
             if fresh_save:
@@ -853,7 +918,7 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
             from codec import decode
             from cultivate_hero_service import login_frames as cultivate_login_frames
             from pt_scroll_service import login_frames as pt_scroll_login_frames
-            activities = decode(gen, "sc_11001").get("activity_list", [])
+            activities = measure("活动目录解码", decode, gen, "sc_11001").get("activity_list", [])
             for command, prepare in ((64077, cultivate_login_frames), (76151, pt_scroll_login_frames)):
                 if login_policy.allows(command) and command not in suppressed_cmds:
                     for packet in prepare(db, uid, activities, _codec_encode):
@@ -861,7 +926,7 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
                         dyn_hit += 1
             after_activity_directory = len(planned)
             if generator is not None:
-                metadata = tuple(activity_metadata(
+                metadata = measure("活动元数据生成", tuple, activity_metadata(
                     db, uid, activities, now_ts=special_now,
                     allowed=lambda command: login_policy.allows(command)
                     and command not in suppressed_cmds and not blocks_command(command),
@@ -873,8 +938,8 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
                 if not login_policy.allows(extra_cmd) or extra_cmd in suppressed_cmds:
                     continue
                 try:
-                    ext_gen = generator.gen_payload(
-                        extra_cmd, uid=uid, db=db, res_version=login_res_version
+                    ext_gen = performance.generate(
+                        generator, extra_cmd, uid=uid, db=db, res_version=login_res_version
                     )
                     if not ext_gen:
                         continue
@@ -885,24 +950,36 @@ def build_login_plan(db, uid, generator, *, log=None, prewarm=None):
                 planned.append((extra_cmd, ext_frame))
                 dyn_hit += 1
 
+    performance.phase("逐帧生成与封包")
     insert_activity_metadata(planned, metadata_slots, metadata, after_activity_directory, _codec_encode)
     planned = validate_regression_frames(planned, log)
     dyn_hit += len(metadata)
     if not planned or planned[-1][0] != 10201:
         raise RuntimeError("登录计划缺少末尾 sc_10201")
-    return LoginPlan(tuple(planned), dyn_hit, generation_timings)
+    result = LoginPlan(tuple(planned), dyn_hit, performance.commands)
+    performance.phase("排序校验")
+    return result
 
 
 def send_login_flood(sock, db, uid, generator, frame_delay=0.0, log=None, *,
-                     shuffle_frames=False, prewarm=None, handler_ctx=None):
+                     shuffle_frames=False, prewarm=None, handler_ctx=None,
+                     received_ns=None, heartbeat_ns=None):
     """Build once, then emit the complete login plan and report write timing."""
     log = log or (lambda *a, **k: None)
     if handler_ctx is not None:
         handler_ctx.regression_activity_loaded = False
-    started_ns = time.perf_counter_ns()
-    plan = build_login_plan(db, uid, generator, log=log, prewarm=prewarm)
+    performance = _LoginPerformance()
+    started_ns = performance.started_ns
+    try:
+        plan = build_login_plan(db, uid, generator, log=log, prewarm=prewarm, performance=performance)
+    except Exception:
+        performance.report(log, uid, "组帧失败", time.perf_counter_ns(),
+                           received_ns=received_ns, heartbeat_ns=heartbeat_ns)
+        raise
     prepared_ns = time.perf_counter_ns()
     if not plan.frames:
+        performance.report(log, uid, "缺少登录帧", prepared_ns,
+                           received_ns=received_ns, heartbeat_ns=heartbeat_ns)
         return 0, 0
 
     frames = plan.frames
@@ -913,11 +990,15 @@ def send_login_flood(sock, db, uid, generator, frame_delay=0.0, log=None, *,
         log(f"[login-shuffle] 乱序计划 {len(frames)} 帧，发送顺序 {order}", "INFO")
 
     sent = 0
+    sent_bytes = 0
+    status = "发送中断"
     first_frame_ns = login_marker_ns = last_frame_ns = None
+    send_finished_ns = None
 
     def elapsed_ms(end_ns):
         return "-" if end_ns is None else f"{(end_ns - started_ns) / 1_000_000:.2f}"
 
+    send_started_ns = time.perf_counter_ns()
     sock.settimeout(5)
     try:
         for cmd, frame in frames:
@@ -926,20 +1007,26 @@ def send_login_flood(sock, db, uid, generator, frame_delay=0.0, log=None, *,
             sock.sendall(frame)
             last_frame_ns = time.perf_counter_ns()
             sent += 1
+            sent_bytes += len(frame)
             if first_frame_ns is None:
                 first_frame_ns = last_frame_ns
             if cmd == 10201:
                 login_marker_ns = last_frame_ns
 
+        send_finished_ns = last_frame_ns
+        status = "完成"
         try:
             from ai_translator import AITranslator
             AITranslator.get_instance(db=db).trigger_login_greeting(uid, db=db)
         except Exception as exc:
             log(f"[login] AI 节日问候联动异常: {exc}", "WARN")
     except OSError as exc:
+        send_finished_ns = time.perf_counter_ns()
         log(f"[login] 洪流中断: {exc} after {sent} frames", "WARN")
         raise
     finally:
+        if send_finished_ns is None:
+            send_finished_ns = time.perf_counter_ns()
         sock.settimeout(None)
         finished_ns = time.perf_counter_ns()
         task_calls, task_ns = plan.generation_timings[28001]
@@ -950,6 +1037,9 @@ def send_login_flood(sock, db, uid, generator, frame_delay=0.0, log=None, *,
             f"28001生成={task_ns / 1_000_000:.2f}({task_calls}次) "
             f"16015生成={draw_ns / 1_000_000:.2f}({draw_calls}次)"
         )
+        performance.report(log, uid, status, prepared_ns, received_ns=received_ns,
+                           heartbeat_ns=heartbeat_ns, sent=sent, planned=len(frames),
+                           sent_bytes=sent_bytes, send_ns=send_finished_ns - send_started_ns)
     log(f"[login] 登录洪流完成: {sent}/{len(frames)} 帧（动态 {plan.dynamic_count}）")
     if handler_ctx is not None:
         handler_ctx.regression_activity_loaded = any(cmd == 62011 for cmd, _ in frames)

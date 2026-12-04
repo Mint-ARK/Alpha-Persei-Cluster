@@ -615,6 +615,7 @@ def main(argv=None, *, launcher_arg_count=None):
             login_prewarm.start(
                 target_db, get_slot_manager().registered_save_paths, curr_ver,
                 lambda msg, level: log(msg, level, module="LOGIN"),
+                include_channel_versions=True,
             )
         except Exception as error:
             log(f"登录预热启动失败，后续按需组帧: {error}", "WARN", module="LOGIN")
