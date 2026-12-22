@@ -1,14 +1,14 @@
 # 英仙座α星团 (Alpha Persei Cluster)
 
 > [!WARNING]
-> ## 项目归档预告
-> 本仓库计划于 **2027 年 1 月 1 日 00:00（北京时间，UTC+8）** 正式归档，并转为只读状态。
+> ## 项目状态：低频维护
+> **本项目已转为低频维护状态，暂无固定更新计划。**
 >
-> 归档后将不再进行常规维护，后续仍可能视情况解除归档并不定期发布修复或更新，但暂无固定维护计划，也不保证问题反馈的处理时效。
+> 后续将视情况不定期修复问题或发布更新。仓库保持开放，仍欢迎通过 [Issues](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues) 提交问题与建议，但不保证回复或修复的时效。
 >
-> 现有源码、文档及 [历史发行版本](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) 将继续保留，可正常查阅与下载。感谢大家一路以来的支持、测试和反馈。
+> 现有源码、文档及 [历史发行版本](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) 继续保留，可正常查阅与下载。感谢大家一直以来的支持、测试和反馈。
 
-> **问题排查**：请先查阅[问题索引与扫描报告](https://github.com/Mint-ARK/Alpha-Persei-Cluster/blob/codex/diagnostic-reports-20261020/reports/README.md)，按功能模块和异常现象找到对应报告，再结合其中的初步定位、相关文件与协议入口排查；也可将报告交给 Agent 辅助定位。归档前提交 Issue 时，请附上客户端平台、版本、复现步骤及相关日志，并注明对应的 A 编号（如有）。
+> **问题排查**：请先查阅[问题索引与扫描报告](https://github.com/Mint-ARK/Alpha-Persei-Cluster/blob/codex/diagnostic-reports-20261020/reports/README.md)，按功能模块和异常现象找到对应报告，再结合其中的初步定位、相关文件与协议入口排查；也可将报告交给 Agent 辅助定位。提交 Issue 时，请附上客户端平台、版本、复现步骤及相关日志，并注明对应的 A 编号（如有）。
 
 <div align="center">
 
@@ -20,6 +20,7 @@
 ![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%7C%20TailwindCSS-61DAFB?style=flat-square&logo=react)
 ![License](https://img.shields.io/badge/License-Non--Commercial%20Research-grey?style=flat-square)
 ![Status](https://img.shields.io/badge/Milestone-Stage%201%20Completed-brightgreen?style=flat-square)
+![Maintenance](https://img.shields.io/badge/Maintenance-Low%20Frequency-orange?style=flat-square)
 
 <p align="center">
   <b>针对 AetherGazer 制作的本地仿真服务端 (LocalServer)，旨在官方服务器关停后可以通过 HOST 劫持等方式再次驱动游戏运行。</b>
@@ -697,7 +698,7 @@
 
 ### 明确未完成或存在问题的部分 (Stage 2 Roadmap & Known Issues)
 
-> 以下为归档前的阶段记录，不代表后续更新承诺。
+> 以下为当前阶段记录，不代表后续更新承诺。
 - [ ] **多人联机相关功能未开放**：多人联机网络已做拦截封锁，工会（公会）相关联机功能不可用；
 - [ ] **常驻活动与复杂玩法迭代推进**：
   - 各类常驻活动涉及协议较多，正逐步通过回归测试完善；
@@ -707,7 +708,7 @@
   - **虚构推演 (RogueTeam)**：吸收了 [Issue #8 的贡献补丁](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues/8)，打通状态机主干、结局结算与 17 项专属成就；
   - 爬塔玩法与其余小游戏基本完成代码逻辑，正结合客户端逐步实测调优；
 - [ ] **潜在的程序问题**：在使用本程序时仍可能遇到部分偶发问题，包括 Loading 遮罩卡死、弹窗提示“网络连接失败”等，此类问题多由特定协议帧字段差异或缺乏精准兜底回包导致；
-- [ ] **体感与数值问题**：部分玩法可能出现道具掉落或更新异常，少量显示问题可在退出重登后恢复。归档前如发现逻辑或入库错误，可[提交 Issues](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues) 反馈，感谢每一位参与测试的小伙伴！
+- [ ] **体感与数值问题**：部分玩法可能出现道具掉落或更新异常，少量显示问题可在退出重登后恢复。如发现逻辑或入库错误，可[提交 Issues](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues) 反馈，感谢每一位参与测试的小伙伴！
 
 ---
 
