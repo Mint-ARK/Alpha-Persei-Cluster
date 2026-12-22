@@ -1,14 +1,14 @@
 # Alpha Persei Cluster
 
 > [!WARNING]
-> ## Upcoming Repository Archival
-> This repository is scheduled to be archived and become read-only on **January 1, 2027, at 00:00 (UTC+8 / Beijing time)**.
+> ## Project Status: Low-Frequency Maintenance
+> **This project is now in low-frequency maintenance mode, with no fixed update schedule.**
 >
-> Regular maintenance will cease after archival. The repository may be unarchived for occasional fixes or updates, but there is no fixed maintenance schedule or guaranteed response time for issue reports.
+> Fixes and updates may be released occasionally. The repository remains open, and bug reports and suggestions are welcome via [Issues](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues), but response and fix times are not guaranteed.
 >
-> The existing source code, documentation, and [past releases](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) will remain available to browse and download. Thank you for your support, testing, and feedback throughout the project.
+> Existing source code, documentation, and [past releases](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) remain available to browse and download. Thank you for your continued support, testing, and feedback.
 
-> **Troubleshooting**: Please refer first to the [Issue Index and Diagnostic Reports](https://github.com/Mint-ARK/Alpha-Persei-Cluster/blob/codex/diagnostic-reports-20261020/reports/README.md). Locate the corresponding report based on feature modules and error symptoms, then investigate using the preliminary diagnosis, related files, and protocol entry points; you may also feed the report to an AI Agent for assisted localization. When submitting an Issue before archival, please include your client platform, version, reproduction steps, and relevant logs, noting the corresponding "A-number" if applicable.
+> **Troubleshooting**: Please refer first to the [Issue Index and Diagnostic Reports](https://github.com/Mint-ARK/Alpha-Persei-Cluster/blob/codex/diagnostic-reports-20261020/reports/README.md). Locate the corresponding report based on feature modules and error symptoms, then investigate using the preliminary diagnosis, related files, and protocol entry points; you may also feed the report to an AI Agent for assisted localization. When submitting an Issue, please include your client platform, version, reproduction steps, and relevant logs, noting the corresponding "A-number" if applicable.
 
 <div align="center">
 
@@ -20,6 +20,7 @@
 ![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%7C%20TailwindCSS-61DAFB?style=flat-square&logo=react)
 ![License](https://img.shields.io/badge/License-Non--Commercial%20Research-grey?style=flat-square)
 ![Status](https://img.shields.io/badge/Milestone-Stage%201%20Completed-brightgreen?style=flat-square)
+![Maintenance](https://img.shields.io/badge/Maintenance-Low%20Frequency-orange?style=flat-square)
 
 <p align="center">
   <b>A local offline simulation server (LocalServer) built for Aether Gazer, designed to keep the game playable via local HOST redirection and network emulation even after official servers are shut down.</b>
@@ -699,7 +700,7 @@ The management console is built with **React 19 + TypeScript + Tailwind CSS** an
 
 ### Known Limitations & Stage 2 Roadmap
 
-> This section records the project's pre-archival status and does not constitute a commitment to future updates.
+> This section records the project's current status and does not constitute a commitment to future updates.
 - [ ] **Multiplayer Network Blocked**: Multiplayer features and Guild (Co-op) networks are disabled;
 - [ ] **Complex Game Modes Progression**:
   - Many resident events involve dozens of unique protocol frames; they are being systematically polished through regression testing;
@@ -709,7 +710,7 @@ The management console is built with **React 19 + TypeScript + Tailwind CSS** an
   - **Fictional Deduction (RogueTeam)**: Incorporated community patch from [Issue #8](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues/8), completing the core state machine, endings, and 17 dedicated achievements;
   - Tower Climb and remaining minigames have logic implemented and are undergoing client-side verification;
 - [ ] **Potential Program Issues**: You may still encounter occasional issues, such as loading overlay freezes or "Network Connection Failed" pop-ups, typically caused by minor protocol frame field discrepancies or missing fallback mappings;
-- [ ] **Gameplay/Experience Anomalies**: Certain gameplay modes may exhibit abnormal item drops or value updates; minor display glitches can often be resolved by reconnecting. If you identify logic or database errors before archival, you may [submit an Issue](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues); every report is warmly appreciated!
+- [ ] **Gameplay/Experience Anomalies**: Certain gameplay modes may exhibit abnormal item drops or value updates; minor display glitches can often be resolved by reconnecting. If you identify logic or database errors, you may [submit an Issue](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues); every report is warmly appreciated!
 
 ---
 
