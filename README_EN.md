@@ -1,8 +1,14 @@
 # Alpha Persei Cluster
 
-> This project is maintained independently by an individual. Due to heavy workloads recently, troubleshooting and issue fixes may take some time. Thank you for your patience and understanding.
+> [!WARNING]
+> ## Upcoming Repository Archival
+> This repository is scheduled to be archived and become read-only on **January 1, 2027, at 00:00 (UTC+8 / Beijing time)**.
+>
+> Regular maintenance will cease after archival. The repository may be unarchived for occasional fixes or updates, but there is no fixed maintenance schedule or guaranteed response time for issue reports.
+>
+> The existing source code, documentation, and [past releases](https://github.com/Mint-ARK/Alpha-Persei-Cluster/releases) will remain available to browse and download. Thank you for your support, testing, and feedback throughout the project.
 
-> **Troubleshooting**: Please refer first to the [Issue Index and Diagnostic Reports](https://github.com/Mint-ARK/Alpha-Persei-Cluster/blob/codex/diagnostic-reports-20261020/reports/README.md). Locate the corresponding report based on feature modules and error symptoms, then investigate using the preliminary diagnosis, related files, and protocol entry points; you may also feed the report to an AI Agent for assisted localization. When submitting an Issue, please include your client platform, version, reproduction steps, and relevant logs, noting the corresponding "A-number" if applicable.
+> **Troubleshooting**: Please refer first to the [Issue Index and Diagnostic Reports](https://github.com/Mint-ARK/Alpha-Persei-Cluster/blob/codex/diagnostic-reports-20261020/reports/README.md). Locate the corresponding report based on feature modules and error symptoms, then investigate using the preliminary diagnosis, related files, and protocol entry points; you may also feed the report to an AI Agent for assisted localization. When submitting an Issue before archival, please include your client platform, version, reproduction steps, and relevant logs, noting the corresponding "A-number" if applicable.
 
 <div align="center">
 
@@ -692,6 +698,8 @@ The management console is built with **React 19 + TypeScript + Tailwind CSS** an
 - [x] **Save Slot Management**: Multi-save creation, switching, deletion, and 3 starter presets fully operational.
 
 ### Known Limitations & Stage 2 Roadmap
+
+> This section records the project's pre-archival status and does not constitute a commitment to future updates.
 - [ ] **Multiplayer Network Blocked**: Multiplayer features and Guild (Co-op) networks are disabled;
 - [ ] **Complex Game Modes Progression**:
   - Many resident events involve dozens of unique protocol frames; they are being systematically polished through regression testing;
@@ -701,7 +709,7 @@ The management console is built with **React 19 + TypeScript + Tailwind CSS** an
   - **Fictional Deduction (RogueTeam)**: Incorporated community patch from [Issue #8](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues/8), completing the core state machine, endings, and 17 dedicated achievements;
   - Tower Climb and remaining minigames have logic implemented and are undergoing client-side verification;
 - [ ] **Potential Program Issues**: You may still encounter occasional issues, such as loading overlay freezes or "Network Connection Failed" pop-ups, typically caused by minor protocol frame field discrepancies or missing fallback mappings;
-- [ ] **Gameplay/Experience Anomalies**: Certain gameplay modes may exhibit abnormal item drops or value updates; minor display glitches can often be resolved by reconnecting. If you identify logic or database errors, feel free to [submit an Issue](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues); every report is warmly appreciated!
+- [ ] **Gameplay/Experience Anomalies**: Certain gameplay modes may exhibit abnormal item drops or value updates; minor display glitches can often be resolved by reconnecting. If you identify logic or database errors before archival, you may [submit an Issue](https://github.com/Mint-ARK/Alpha-Persei-Cluster/issues); every report is warmly appreciated!
 
 ---
 
